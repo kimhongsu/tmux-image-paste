@@ -135,6 +135,21 @@ impl Tray {
     }
 }
 
+/// Whether the desktop shows tray icons. GNOME, for one, needs an extension for them.
+pub fn is_shown() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let ask = || -> zbus::Result<bool> {
+            let bus = zbus::blocking::Connection::session()?;
+            let watcher = "org.kde.StatusNotifierWatcher".try_into()?;
+            Ok(zbus::blocking::fdo::DBusProxy::new(&bus)?.name_has_owner(watcher)?)
+        };
+        ask().unwrap_or(false)
+    }
+    #[cfg(not(target_os = "linux"))]
+    true
+}
+
 /// Windows cuts tooltips at 127 UTF-16 units; cutting here keeps whole characters.
 fn tooltip(text: &str) -> String {
     text.chars().take(120).collect()
@@ -147,7 +162,7 @@ fn icon(phase: Phase) -> Icon {
         unsafe { GetSystemMetrics(SM_CXSMICON) }.clamp(16, 64) as u32
     };
     #[cfg(not(windows))]
-    let size = 32;
+    let size = if cfg!(target_os = "macos") { 36 } else { 32 };
     Icon::from_rgba(compose(phase, size), size, size).expect("the buffer matches the size")
 }
 

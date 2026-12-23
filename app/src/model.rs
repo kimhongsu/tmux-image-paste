@@ -209,6 +209,13 @@ pub fn summary(state: Option<&EngineState>, engine: &Engine) -> String {
     }
 }
 
+/// The shortcut that pastes an image. Wayland lets no program watch the keyboard.
+pub const PASTE_KEY: &str = if cfg!(target_os = "macos") {
+    "⌘V"
+} else {
+    "Ctrl+V"
+};
+
 pub fn tray_text(state: Option<&EngineState>, engine: &Engine) -> String {
     let summary = summary(state, engine);
     let problem = state
@@ -270,7 +277,7 @@ impl EngineState {
             _ if name == "keys" => (
                 "단축키 도우미가 멈춤",
                 "단축키 도우미가 멈췄습니다".to_string(),
-                "다시 시작할 때까지 Ctrl+V 대신 F12로 이미지를 붙여넣으세요.".to_string(),
+                format!("다시 시작할 때까지 {PASTE_KEY} 대신 F12로 이미지를 붙여넣으세요."),
                 Fix::Restart("keys"),
             ),
             _ => (

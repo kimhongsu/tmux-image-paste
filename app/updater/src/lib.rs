@@ -295,18 +295,8 @@ fn remember(file: &Path, hash: [u8; 32]) {
     verified.insert(file.to_path_buf(), hash);
 }
 
-/// Starts a helper that waits for this process to exit, runs the installer
-/// silently and opens `app_exe` again. The caller must exit after `Ok`.
-///
-/// `file` must come from `check_and_download` in this process.
-#[cfg(windows)]
-pub fn install_and_relaunch(file: &Path, app_exe: &Path) -> io::Result<()> {
-    use std::os::windows::process::CommandExt;
-    use std::process::{Command, Stdio};
-
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-
+/// The hash of a file that this process verified and that has not changed since.
+fn verified_hash(file: &Path) -> io::Result<[u8; 32]> {
     let verified = VERIFIED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -324,12 +314,36 @@ pub fn install_and_relaunch(file: &Path, app_exe: &Path) -> io::Result<()> {
             "설치 파일이 확인한 뒤에 바뀌었습니다",
         ));
     }
-    let file = std::path::absolute(file)?;
+    Ok(hash)
+}
+
+fn existing_app(app_exe: &Path) -> io::Result<PathBuf> {
     let app_exe = std::path::absolute(app_exe)?;
-    let not_found = |text| io::Error::new(io::ErrorKind::NotFound, text);
-    if !app_exe.is_file() {
-        return Err(not_found("다시 실행할 앱을 찾을 수 없습니다"));
+    if app_exe.is_file() {
+        return Ok(app_exe);
     }
+    Err(io::Error::new(
+        io::ErrorKind::NotFound,
+        "다시 실행할 앱을 찾을 수 없습니다",
+    ))
+}
+
+/// Starts a helper that waits for this process to exit, runs the installer
+/// silently and opens `app_exe` again. The caller must exit after `Ok`.
+///
+/// `file` must come from `check_and_download` in this process.
+#[cfg(windows)]
+pub fn install_and_relaunch(file: &Path, app_exe: &Path) -> io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+
+    let hash = verified_hash(file)?;
+    let file = std::path::absolute(file)?;
+    let app_exe = existing_app(app_exe)?;
+    let not_found = |text| io::Error::new(io::ErrorKind::NotFound, text);
     let windows = std::env::var_os("SystemRoot")
         .ok_or_else(|| not_found("Windows 폴더를 찾을 수 없습니다"))?;
     let powershell = Path::new(&windows).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
@@ -355,13 +369,104 @@ pub fn install_and_relaunch(file: &Path, app_exe: &Path) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
-pub fn install_and_relaunch(_file: &Path, _app_exe: &Path) -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "이 운영체제에서는 아직 자동으로 설치할 수 없습니다",
-    ))
+/// Starts a helper that waits for this process to exit, installs the update
+/// and opens the app again. The caller must exit after `Ok`.
+///
+/// `file` must come from `check_and_download` in this process.
+#[cfg(unix)]
+pub fn install_and_relaunch(file: &Path, app_exe: &Path) -> io::Result<()> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    let hash = verified_hash(file)?;
+    let file = std::path::absolute(file)?;
+    let app_exe = existing_app(app_exe)?;
+    #[cfg(target_os = "macos")]
+    let app = replaceable_bundle(&app_exe).ok_or_else(|| {
+        let _ = Command::new("/usr/bin/open").arg(&file).spawn();
+        io::Error::new(
+            io::ErrorKind::ReadOnlyFilesystem,
+            "앱이 있는 폴더를 바꿀 수 없어 설치 파일을 열었습니다. 앱을 종료한 뒤 새 앱을 Applications 폴더로 옮기세요",
+        )
+    })?;
+    #[cfg(not(target_os = "macos"))]
+    let app = app_exe;
+    Command::new("/bin/sh")
+        .args(["-c", HELPER, "tmux-image-paste-update"])
+        .args([&file, Path::new(&to_hex(&hash)), &app])
+        .arg(std::process::id().to_string())
+        .current_dir("/")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        // Signals meant for the app must not end the helper.
+        .process_group(0)
+        .spawn()?;
+    Ok(())
 }
+
+/// The app bundle around `program`, unless this user cannot replace it. That is so when the
+/// app runs from the disk image or from the hidden copy that macOS makes of quarantined apps.
+#[cfg(target_os = "macos")]
+fn replaceable_bundle(program: &Path) -> Option<PathBuf> {
+    let bundle = program.ancestors().nth(3)?;
+    let inside = bundle.extension().is_some_and(|name| name == "app");
+    if !inside
+        || bundle
+            .components()
+            .any(|part| part.as_os_str() == "AppTranslocation")
+    {
+        return None;
+    }
+    let probe = bundle.with_file_name(format!(".tmux-image-paste-{}", std::process::id()));
+    fs::create_dir(&probe).ok()?;
+    fs::remove_dir(&probe).ok()?;
+    Some(bundle.into())
+}
+
+/// Arguments: the disk image, its hash, the app bundle, the process to wait for. The image is
+/// checked in a private copy, and the old app comes back if the new one cannot take its place.
+#[cfg(target_os = "macos")]
+const HELPER: &str = r#"
+file=$1 hash=$2 app=$3 caller=$4 n=0
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+while kill -0 "$caller" 2>/dev/null && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done
+work=$(mktemp -d "$(dirname "$app")/.tmux-image-paste.XXXXXX") && {
+    if cp "$file" "$work/update.dmg" &&
+        [ "$(shasum -a 256 < "$work/update.dmg" | cut -c1-64)" = "$hash" ] &&
+        hdiutil attach -quiet -nobrowse -readonly -mountpoint "$work/image" "$work/update.dmg"
+    then
+        ditto "$work"/image/*.app "$work/new.app" && copied=1
+        hdiutil detach -quiet "$work/image" || hdiutil detach -quiet -force "$work/image"
+        if [ "$copied" ] && codesign --verify --deep "$work/new.app" && mv "$app" "$work/old.app"
+        then
+            mv "$work/new.app" "$app" || mv "$work/old.app" "$app"
+        fi
+    fi
+    # Never delete the only copy of the app.
+    [ -d "$app" ] && rm -rf "$work"
+}
+open "$app"
+"#;
+
+/// Arguments: the package, its hash, the program, the process to wait for. Only root can write
+/// to the copy that is checked and installed. The app opens again even when the user declines.
+#[cfg(all(unix, not(target_os = "macos")))]
+const HELPER: &str = r#"
+file=$1 hash=$2 app=$3 caller=$4 n=0
+while kill -0 "$caller" 2>/dev/null && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done
+pkexec /bin/sh -c '
+    set -e
+    work=$(mktemp -d)
+    trap "rm -rf \"$work\"" EXIT
+    cp "$1" "$work/update.deb"
+    chmod 755 "$work"
+    chmod 644 "$work/update.deb"
+    [ "$(sha256sum < "$work/update.deb" | cut -c1-64)" = "$2" ]
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -o DPkg::Lock::Timeout=120 "$work/update.deb"
+' sh "$file" "$hash"
+exec "$app"
+"#;
 
 /// Holds the file open without write sharing from the hash check until the
 /// installer ends. The app is opened again even when the installer is not run.

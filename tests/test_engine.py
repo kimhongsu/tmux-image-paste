@@ -20,6 +20,7 @@ from unittest.mock import patch
 from desktop.core import VERSION
 from desktop.engine import procs, ssh, worker
 from desktop.engine.api import ApiServer
+from desktop.engine.components import Keys
 from desktop.engine.components import Clock
 from desktop.engine.logs import LogBook
 from desktop.engine.manager import Engine
@@ -519,6 +520,24 @@ class ComponentTests(EngineCase):
         self.until(lambda: len(self.calls("tunnel")) == 2)
         self.until_phase(server_id, "connected")
         self.assertIn(f"127.0.0.1:18339:127.0.0.1:{port}", self.calls("tunnel")[1]["args"])
+
+
+class PermissionTests(unittest.TestCase):
+    def test_mac_asks_for_the_permission_once(self):
+        keys = Keys(Path("unused"), None, None, lambda: 1)
+        with (
+            patch("desktop.engine.components.platform.system", return_value="Darwin"),
+            patch("desktop.engine.components.subprocess.run") as run,
+        ):
+            run.return_value.returncode = 77
+            self.assertEqual(keys.blocked()[0], "accessibility_required")
+            self.assertEqual(keys.blocked()[0], "accessibility_required")
+            run.return_value.returncode = 0
+            self.assertIsNone(keys.blocked())
+        options = [call.args[0][1] for call in run.call_args_list]
+        self.assertEqual(
+            options, ["--request-permissions", "--check-permissions", "--check-permissions"]
+        )
 
 
 class ClassifyTests(unittest.TestCase):

@@ -271,17 +271,19 @@ class Keys(Component):
     def __init__(self, base, log, clock, port, command=None):
         super().__init__(base, log, clock)
         self.port, self.command = port, command
+        self.asked = False
 
     def blocked(self):
         if platform.system() != "Darwin" or self.command:
             return None
-        check = subprocess.run(
-            [str(macos_helper()), "--check-permissions"], capture_output=True, check=False
-        )
+        # Asking puts the helper on the list in the system settings. Once is enough.
+        option = "--check-permissions" if self.asked else "--request-permissions"
+        self.asked = True
+        check = subprocess.run([str(macos_helper()), option], capture_output=True, check=False)
         if check.returncode == 77:
             return (
                 "accessibility_required",
-                "단축키를 감지하려면 손쉬운 사용 권한이 필요합니다. 권한 설정에서 tmux Image Paste Keys를 허용하세요.",
+                "단축키를 감지하려면 손쉬운 사용 권한이 필요합니다. 권한 설정에서 tmux Image Paste를 허용하세요.",
             )
 
     def launch(self):

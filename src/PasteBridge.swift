@@ -15,11 +15,20 @@ func remapPasteEvent(_ event: CGEvent) {
     event.keyboardSetUnicodeString(stringLength: 1, unicodeString: &character)
 }
 
+// The server uses this time to tell which computer pasted.
+func recordPaste() {
+    guard let path = ProcessInfo.processInfo.environment["CC_CLIP_PASTE_STAMP"] else { return }
+    if utimes(path, nil) != 0 {
+        close(open(path, O_WRONLY | O_CREAT, 0o600))
+    }
+}
+
 if CommandLine.arguments.contains("--self-test") {
     let event = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: true)!
     event.flags = .maskCommand
     remapPasteEvent(event)
     guard NSEvent(cgEvent: event)?.specialKey == .f12 else { exit(1) }
+    recordPaste()
     print("F12 keyboard event: OK")
     exit(0)
 }
@@ -38,6 +47,10 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
         return Unmanaged.passUnretained(event)
     }
+    if type == .keyDown, event.getIntegerValueField(.keyboardEventKeycode) == 111,
+       let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, terminalApps.contains(app) {
+        recordPaste()
+    }
     guard type == .keyDown || type == .keyUp,
           event.getIntegerValueField(.keyboardEventKeycode) == 9,
           event.flags.contains(.maskCommand),
@@ -47,6 +60,8 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
           terminalApps.contains(app), imageOnClipboard() else {
         return Unmanaged.passUnretained(event)
     }
+    // Recorded first: the server asks as soon as F12 arrives.
+    if type == .keyDown { recordPaste() }
     remapPasteEvent(event)
     return Unmanaged.passUnretained(event)
 }
@@ -54,6 +69,9 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
 let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
 if CommandLine.arguments.contains("--check-permissions") {
     exit(AXIsProcessTrusted() ? 0 : 77)
+}
+if CommandLine.arguments.contains("--request-permissions") {
+    exit(AXIsProcessTrustedWithOptions(prompt) ? 0 : 77)
 }
 if CommandLine.arguments.contains("--open-permissions") {
     _ = AXIsProcessTrustedWithOptions(prompt)

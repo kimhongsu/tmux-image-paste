@@ -45,47 +45,75 @@ fn main() {
     let Some(instance) = instance::Instance::claim(&engine::home(), !in_tray) else {
         return;
     };
-    gpui_kit::application()
+    let (sender, mut actions) = mpsc::unbounded();
+    let application = gpui_kit::application()
         .with_assets(theme::AppAssets)
         // Closing the window leaves the app in the tray.
-        .with_quit_mode(QuitMode::Explicit)
-        .run(move |cx| {
-            gpui_kit::init(cx);
-            component::set_locale("ko");
-            theme::load_fonts(cx);
-            views::bind_keys(cx);
-            cx.set_global(MainWindow::default());
+        .with_quit_mode(QuitMode::Explicit);
+    // A Mac activates the running app instead of starting another one.
+    let reopened = sender.clone();
+    application.on_reopen(move |_| {
+        let _ = reopened.unbounded_send(Action::Show);
+    });
+    application.run(move |cx| {
+        gpui_kit::init(cx);
+        component::set_locale("ko");
+        theme::load_fonts(cx);
+        views::bind_keys(cx);
+        cx.set_global(MainWindow::default());
 
-            let (sender, mut actions) = mpsc::unbounded();
-            let model = cx.new(AppModel::new);
-            let calls = sender.clone();
-            instance.listen(move |request| {
-                let _ = calls.unbounded_send(match request {
-                    Request::Show => Action::Show,
-                    Request::Quit => Action::Quit,
-                });
+        let model = cx.new(AppModel::new);
+        let calls = sender.clone();
+        instance.listen(move |request| {
+            let _ = calls.unbounded_send(match request {
+                Request::Show => Action::Show,
+                Request::Quit => Action::Quit,
             });
-
-            match Tray::new(model.read(cx).look(), sender) {
-                Ok(mut tray) => {
-                    cx.observe(&model, move |model, cx| tray.show(model.read(cx).look()))
-                        .detach();
-                }
-                // Without a tray icon the window is the only way in.
-                Err(_) => show_window(&model, cx),
-            }
-            notify_about_failures(&model, cx);
-
-            if !in_tray {
-                show_window(&model, cx);
-            }
-            cx.spawn(async move |cx| {
-                while let Some(action) = actions.next().await {
-                    cx.update(|cx| run(action, &model, cx));
-                }
-            })
-            .detach();
         });
+
+        match Tray::new(model.read(cx).look(), sender) {
+            Ok(mut tray) => {
+                cx.observe(&model, move |model, cx| tray.show(model.read(cx).look()))
+                    .detach();
+            }
+            // Without a tray icon the window is the only way in.
+            Err(_) => show_window(&model, cx),
+        }
+        notify_about_failures(&model, cx);
+        let quitting = model.clone();
+        cx.on_action(move |_: &views::QuitApp, cx| {
+            quitting.update(cx, |model, cx| model.quit(cx));
+        });
+        #[cfg(target_os = "macos")]
+        set_up_mac(cx);
+
+        if !in_tray {
+            show_window(&model, cx);
+        }
+        cx.spawn(async move |cx| {
+            while let Some(action) = actions.next().await {
+                cx.update(|cx| run(action, &model, cx));
+            }
+        })
+        .detach();
+    });
+}
+
+/// The Dock icon and the menu bar are there only while the window is.
+#[cfg(target_os = "macos")]
+fn set_up_mac(cx: &mut App) {
+    cx.set_activation_policy(ActivationPolicy::Accessory);
+    cx.on_window_closed(|cx, _| {
+        if cx.windows().is_empty() {
+            cx.set_activation_policy(ActivationPolicy::Accessory);
+        }
+    })
+    .detach();
+    cx.set_menus([Menu::new(APP_NAME).items([
+        MenuItem::action("창 닫기", views::CloseWindow),
+        MenuItem::separator(),
+        MenuItem::action("종료", views::QuitApp),
+    ])]);
 }
 
 fn run(action: Action, model: &Entity<AppModel>, cx: &mut App) {
@@ -111,6 +139,8 @@ fn show_window(model: &Entity<AppModel>, cx: &mut App) {
     {
         return;
     }
+    #[cfg(target_os = "macos")]
+    cx.set_activation_policy(ActivationPolicy::Regular);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::centered(None, size(px(880.), px(600.)), cx)),
         window_min_size: Some(size(px(720.), px(480.))),

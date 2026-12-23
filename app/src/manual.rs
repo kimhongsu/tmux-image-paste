@@ -8,7 +8,9 @@ const ONLINE: &str = "https://github.com/kimhongsu/tmux-image-paste/blob/korean/
 
 /// The copy that is installed next to the program.
 fn installed(program: &Path) -> Option<PathBuf> {
-    let page = program.parent()?.join("manual").join("index.html");
+    let page = crate::engine::resources(program)
+        .join("manual")
+        .join("index.html");
     page.is_file().then_some(page)
 }
 

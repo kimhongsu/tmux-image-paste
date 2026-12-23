@@ -121,28 +121,119 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
-    use std::{path::Path, time::Duration};
+    use std::{
+        fs::{self, DirBuilder, File},
+        io::{Read as _, Write as _},
+        os::unix::{
+            fs::DirBuilderExt as _,
+            net::{UnixListener, UnixStream},
+        },
+        path::Path,
+        time::{Duration, Instant},
+    };
 
     use super::Request;
 
-    pub struct Instance;
+    const LOCK: &str = "ui.lock";
+    const SOCKET: &str = "ui.sock";
 
-    impl Instance {
-        pub fn claim(_: &Path, _: bool) -> Option<Self> {
-            Some(Self)
-        }
-
-        pub fn listen(self, _: impl Fn(Request) + Send + 'static) {}
+    /// The system releases the lock when this process ends, however it ends.
+    pub struct Instance {
+        lock: File,
+        listener: Option<UnixListener>,
     }
 
-    pub fn quit_running(_: &Path, _: Duration) -> bool {
+    fn open_lock(home: &Path) -> std::io::Result<File> {
+        File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(home.join(LOCK))
+    }
+
+    fn is_running(home: &Path) -> bool {
+        // Without the folder or the file nothing has ever run here.
+        File::options()
+            .write(true)
+            .open(home.join(LOCK))
+            .is_ok_and(|lock| lock.try_lock().is_err())
+    }
+
+    /// Tells the running instance. It may still be starting, so this tries for a moment.
+    fn send(home: &Path, request: Request) {
+        let message = match request {
+            Request::Show => b's',
+            Request::Quit => b'q',
+        };
+        for _ in 0..20 {
+            if let Ok(mut stream) = UnixStream::connect(home.join(SOCKET))
+                && stream.write_all(&[message]).is_ok()
+            {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    impl Instance {
+        /// `None` when another process is running. It shows its window if `show` is set.
+        pub fn claim(home: &Path, show: bool) -> Option<Self> {
+            let _ = DirBuilder::new().recursive(true).mode(0o700).create(home);
+            // An unusable folder is reported by the engine; the window has to open for that.
+            let lock = open_lock(home).or_else(|_| File::open("/dev/null")).ok()?;
+            if lock.try_lock().is_err() {
+                if show {
+                    send(home, Request::Show);
+                }
+                return None;
+            }
+            // Holding the lock proves that a leftover socket belongs to nobody.
+            let _ = fs::remove_file(home.join(SOCKET));
+            let listener = UnixListener::bind(home.join(SOCKET)).ok();
+            Some(Self { lock, listener })
+        }
+
+        /// Passes on what later launches ask for.
+        pub fn listen(self, receive: impl Fn(Request) + Send + 'static) {
+            std::thread::spawn(move || {
+                let Self { lock, listener } = self;
+                for mut stream in listener.iter().flat_map(UnixListener::incoming).flatten() {
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
+                    let mut message = [0];
+                    if stream.read_exact(&mut message).is_ok() {
+                        match message[0] {
+                            b's' => receive(Request::Show),
+                            b'q' => receive(Request::Quit),
+                            _ => {}
+                        }
+                    }
+                }
+                // Held until the process ends, even without a socket.
+                std::mem::forget(lock);
+            });
+        }
+    }
+
+    /// Asks the running instance to quit and waits for its end. `false` if it is still there.
+    pub fn quit_running(home: &Path, limit: Duration) -> bool {
+        if !is_running(home) {
+            return true;
+        }
+        let start = Instant::now();
+        send(home, Request::Quit);
+        while is_running(home) {
+            if start.elapsed() > limit {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
         true
     }
 }
 
 pub use platform::{Instance, quit_running};
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::{Instance, Request, quit_running};
     use std::{sync::mpsc, time::Duration};
@@ -169,5 +260,6 @@ mod tests {
         assert_eq!(requests.recv_timeout(wait).unwrap(), Request::Quit);
 
         assert!(Instance::claim(&home.join("other"), true).is_some());
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

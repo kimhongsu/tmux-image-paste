@@ -7,7 +7,6 @@ import plistlib
 import shutil
 import subprocess
 import sys
-import tarfile
 from pathlib import Path
 
 import tomllib
@@ -19,7 +18,16 @@ from scripts import manual  # noqa: E402
 
 NAME = "tmux Image Paste"
 ENGINE = "tmux-image-paste-engine"
-WINDOWS_TARGET = "x86_64-pc-windows-msvc"
+APP_ID = "kimhongsu.tmux-image-paste"
+MACOS_VERSION = "13.0"
+# Loaded while running, so they do not show up as linked libraries.
+LINUX_DEPENDS = [
+    "openssh-client",
+    "xclip",
+    "libvulkan1",
+    "libxkbcommon-x11-0",
+    "libwayland-client0",
+]
 
 
 def run(*args, **kwargs):
@@ -44,8 +52,10 @@ def cargo_metadata(*args):
     return json.loads(result.stdout)
 
 
-def rust_licenses(target):
+def rust_licenses():
     """License texts of every crate that ends up in the UI program."""
+    version = subprocess.run(["rustc", "-vV"], check=True, capture_output=True, text=True).stdout
+    target = next(line[6:] for line in version.splitlines() if line.startswith("host: "))
     metadata = cargo_metadata("--filter-platform", target)
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
     wanted, queue = set(), [metadata["resolve"]["root"]]
@@ -104,20 +114,124 @@ def windows_installer(source, version, output, name=NAME, key="TmuxImagePaste"):
     run(nsis, "/V2", "/WX", str(path))
 
 
-def package_windows(engine, payload, version, output):
-    folder = ROOT / "dist/desktop" / NAME
-    shutil.rmtree(folder, ignore_errors=True)
-    shutil.copytree(engine, folder / "engine")
-    shutil.copy2(build_ui(), folder / f"{NAME}.exe")
+def add_resources(folder, engine, payload):
+    """What every system gets: the engine, the manual and the licenses."""
+    shutil.copytree(engine, folder / "engine", symlinks=True)
     licenses = folder / "licenses"
     licenses.mkdir()
     for path in [*payload.glob("LICENSE*"), *(ROOT / "app/assets").rglob("LICENSE*")]:
         shutil.copy2(path, licenses / path.name)
-    (licenses / "LICENSE.Rust-crates.txt").write_text(
-        rust_licenses(WINDOWS_TARGET), encoding="utf-8"
-    )
+    (licenses / "LICENSE.Rust-crates.txt").write_text(rust_licenses(), encoding="utf-8")
     manual.build(folder / "manual")
-    windows_installer(folder, version, output)
+
+
+def package_windows(engine, payload, version, releases, stem):
+    folder = ROOT / "dist/desktop" / NAME
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    shutil.copy2(build_ui(), folder / f"{NAME}.exe")
+    add_resources(folder, engine, payload)
+    windows_installer(folder, version, releases / f"{stem}-setup.exe")
+
+
+def package_macos(engine, payload, version, releases, stem):
+    app = ROOT / "dist/desktop" / f"{NAME}.app"
+    shutil.rmtree(app, ignore_errors=True)
+    contents = app / "Contents"
+    (contents / "MacOS").mkdir(parents=True)
+    (contents / "Resources").mkdir()
+    program = contents / "MacOS" / NAME
+    shutil.copy2(build_ui(), program)
+    add_resources(contents / "Resources", engine, payload)
+    icon = contents / "Resources/app.icns"
+    run("sips", "-s", "format", "icns", str(ROOT / "docs/images/icon.png"), "--out", str(icon))
+    helper = contents / "Helpers/tmux Image Paste Keys.app"
+    shutil.copytree(ROOT / "dist/PasteBridge.app", helper, symlinks=True)
+    info = {
+        "CFBundleIdentifier": "com.panghuli.tmux-image-paste",
+        "CFBundleName": NAME,
+        "CFBundleDisplayName": NAME,
+        "CFBundleExecutable": NAME,
+        "CFBundleIconFile": "app",
+        "CFBundlePackageType": "APPL",
+        "CFBundleShortVersionString": version,
+        "CFBundleVersion": version,
+        "LSMinimumSystemVersion": MACOS_VERSION,
+        # The app itself shows a Dock icon while its window is open.
+        "LSUIElement": True,
+        "NSHighResolutionCapable": True,
+    }
+    (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+    run("codesign", "--force", "--sign", "-", str(app))
+    run("codesign", "--verify", "--deep", "--strict", str(app))
+    # For scripts/sign_macos.py, which needs an Apple certificate.
+    archive = ROOT / "dist/desktop" / f"{stem}.zip"
+    run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(archive))
+    disk = ROOT / ".build/disk"
+    shutil.rmtree(disk, ignore_errors=True)
+    disk.mkdir()
+    run("ditto", str(app), str(disk / app.name))
+    (disk / "Applications").symlink_to("/Applications")
+    image = releases / f"{stem}.dmg"
+    run(
+        *["hdiutil", "create", "-ov", "-volname", NAME, "-srcfolder", str(disk)],
+        *["-format", "UDZO", str(image)],
+    )
+
+
+def linked_packages(program):
+    """The Debian packages that own the libraries the UI is linked with."""
+    folder = ROOT / ".build/shlibdeps"
+    (folder / "debian").mkdir(parents=True, exist_ok=True)
+    (folder / "debian/control").write_text(
+        "Source: tmux-image-paste\n\nPackage: tmux-image-paste\n"
+    )
+    result = subprocess.run(
+        ["dpkg-shlibdeps", "-O", str(program)],
+        cwd=folder,
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    return result.stdout.strip().removeprefix("shlibs:Depends=").split(", ")
+
+
+def package_linux(engine, payload, version, releases, stem):
+    package = ROOT / ".build/deb"
+    shutil.rmtree(package, ignore_errors=True)
+    folder = package / "opt/tmux-image-paste"
+    folder.mkdir(parents=True)
+    program = folder / "tmux-image-paste"
+    shutil.copy2(build_ui(), program)
+    add_resources(folder, engine, payload)
+    control = {
+        "Package": "tmux-image-paste",
+        "Version": version,
+        "Architecture": stem.rsplit("-", 1)[1],
+        "Maintainer": "tmux-image-paste <noreply@github.com>",
+        "Depends": ", ".join([*LINUX_DEPENDS, *linked_packages(program)]),
+        "Recommends": "wl-clipboard, pkexec | policykit-1, xdg-utils",
+        "Description": "Clipboard images for remote tmux coding agents",
+    }
+    (package / "DEBIAN").mkdir()
+    (package / "DEBIAN/control").write_text(
+        "".join(f"{name}: {value}\n" for name, value in control.items())
+    )
+    # Wayland finds the window's icon by a desktop file with the name of the app id.
+    desktop = package / f"usr/share/applications/{APP_ID}.desktop"
+    desktop.parent.mkdir(parents=True)
+    desktop.write_text(
+        f"[Desktop Entry]\nType=Application\nName={NAME}\nExec=/opt/tmux-image-paste/tmux-image-paste\n"
+        f"Icon={APP_ID}\nTerminal=false\nCategories=Utility;\nStartupWMClass={APP_ID}\n"
+    )
+    icon = package / f"usr/share/icons/hicolor/512x512/apps/{APP_ID}.png"
+    icon.parent.mkdir(parents=True)
+    shutil.copy2(ROOT / "docs/images/icon.png", icon)
+    output = releases / f"{stem}.deb"
+    run("dpkg-deb", "--root-owner-group", "--build", str(package), str(output))
+
+
+PACKAGERS = {"Windows": package_windows, "Darwin": package_macos, "Linux": package_linux}
 
 
 def main():
@@ -126,8 +240,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-build", action="store_true")
     args = parser.parse_args()
-    if platform.system() != "Windows":
-        sys.exit("v0.3.0의 새 화면은 아직 Windows 설치 파일만 만들 수 있습니다.")
     check_versions(VERSION)
     if not args.skip_build:
         run(sys.executable, str(ROOT / "scripts/build.py"))
@@ -152,15 +264,12 @@ def main():
         shutil.copy2(license_file, payload / license_file.name)
     if system == "Darwin":
         shutil.copy2(ROOT / "dist/pngpaste", payload / "pngpaste")
-        (payload / "PasteBridge").unlink(missing_ok=True)
-        shutil.rmtree(payload / "tmux Image Paste Keys.app", ignore_errors=True)
     command = [
         sys.executable,
         "-m",
         "PyInstaller",
         "--noconfirm",
         "--clean",
-        "--windowed",
         "--onedir",
         "--name",
         ENGINE,
@@ -175,67 +284,15 @@ def main():
         "--add-data",
         str(payload) + os.pathsep + "payload",
     ]
-    if system == "Darwin":
-        command.extend(["--osx-bundle-identifier", "com.panghuli.tmux-image-paste"])
+    if system == "Windows":
+        command.append("--windowed")  # On a Mac this would make a second app.
     if system == "Linux":
         command.extend(["--collect-submodules", "Xlib"])
     run(*command, str(ROOT / "desktop/main.py"))
     releases = ROOT / "dist/release"
     releases.mkdir(parents=True, exist_ok=True)
     stem = f"tmux-image-paste-{VERSION}-{target}-{arch}"
-    binary_dir = ROOT / "dist/desktop/tmux Image Paste"
-    if system == "Darwin":
-        app = ROOT / "dist/desktop/tmux Image Paste.app"
-        info_path = app / "Contents/Info.plist"
-        info = plistlib.loads(info_path.read_bytes())
-        info.update(
-            CFBundleShortVersionString=VERSION,
-            CFBundleVersion=VERSION,
-            LSMinimumSystemVersion="13.0",
-        )
-        info_path.write_bytes(plistlib.dumps(info))
-        helpers = app / "Contents/Helpers"
-        helpers.mkdir(exist_ok=True)
-        shutil.copytree(ROOT / "dist/PasteBridge.app", helpers / "tmux Image Paste Keys.app")
-        run("codesign", "--force", "--sign", "-", str(app))
-        run("codesign", "--verify", "--deep", "--strict", str(app))
-        run(
-            "ditto",
-            "-c",
-            "-k",
-            "--sequesterRsrc",
-            "--keepParent",
-            str(app),
-            str(releases / (stem + ".zip")),
-        )
-    elif system == "Windows":
-        package_windows(
-            ROOT / ".build/engine" / ENGINE, payload, VERSION, releases / (stem + "-setup.exe")
-        )
-    else:
-        with tarfile.open(releases / (stem + ".tar.gz"), "w:gz") as archive:
-            archive.add(binary_dir, arcname="tmux-image-paste")
-        package = ROOT / ".build/deb"
-        if package.exists():
-            shutil.rmtree(package)
-        control = package / "DEBIAN"
-        control.mkdir(parents=True)
-        (control / "control").write_text(
-            f"Package: tmux-image-paste\nVersion: {VERSION}\nArchitecture: {arch}\nMaintainer: Panghuli Studio\nDepends: openssh-client, xclip, libx11-6, libxext6, libxft2, libxrender1, libxss1\nDescription: Clipboard images for remote tmux coding agents\n"
-        )
-        shutil.copytree(binary_dir, package / "opt/tmux-image-paste", symlinks=True)
-        desktop = package / "usr/share/applications"
-        desktop.mkdir(parents=True)
-        (desktop / "tmux-image-paste.desktop").write_text(
-            '[Desktop Entry]\nType=Application\nName=tmux Image Paste\nExec="/opt/tmux-image-paste/tmux Image Paste"\nTerminal=false\nCategories=Utility;\n'
-        )
-        run(
-            "dpkg-deb",
-            "--root-owner-group",
-            "--build",
-            str(package),
-            str(releases / (stem + ".deb")),
-        )
+    PACKAGERS[system](ROOT / ".build/engine" / ENGINE, payload, VERSION, releases, stem)
     print(f"설치 파일: {releases}")
 
 
