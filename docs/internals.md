@@ -1,6 +1,6 @@
 # 코드 분석 노트
 
-v0.2.0 기준으로 코드를 읽고 확인한 내용입니다. 변경 이유는 [changes.md](changes.md)를 보세요.
+v0.2.1 기준으로 코드를 읽고 확인한 내용입니다. 변경 이유는 [changes.md](changes.md)를 보세요.
 
 ## 구성
 
@@ -41,7 +41,7 @@ v0.2.0 기준으로 코드를 읽고 확인한 내용입니다. 변경 이유는
 | PC `%LOCALAPPDATA%\tmux-image-paste\` | `config.json`, `background.log`, token |
 | PC `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` | `TmuxImagePaste` 자동 실행 |
 | 원격 `~/.local/share/tmux-image-paste/` | `cc-clip`, script, token, 포트, `tmux.conf.before` |
-| 원격 tmux 설정 | `source-file` 한 줄 |
+| 원격 tmux 설정 | `source-file` 한 줄. Oh my tmux!에서는 `.local` 파일에 추가 |
 | 원격 `$XDG_RUNTIME_DIR/claude-images` 또는 `/tmp/claude-images-<uid>` | 받은 이미지. 자동 삭제 없음 |
 
 ## 보안 점검 (2026-12-23)

@@ -2,6 +2,18 @@
 
 원본은 [panghuli-studio/tmux-image-paste](https://github.com/panghuli-studio/tmux-image-paste) v0.1.1(commit `89185b0`)입니다. 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다.
 
+## v0.2.1
+
+### 수정: Nix나 Homebrew로 설치한 tmux를 찾지 못함
+
+SSH로 명령을 바로 실행하면 `.zshrc`나 `.bashrc`를 읽지 않아 PATH에 tmux가 없을 수 있습니다. 설치할 때 Nix와 Linuxbrew 등의 일반적인 경로를 PATH 뒤에 추가합니다.
+
+### 수정: Oh my tmux! 설정 손상
+
+- 이전에는 수정하면 안 되는 `.tmux.conf`의 끝에 `source-file` 줄을 추가했습니다. 이 파일의 끝부분은 shell script로도 실행되므로 오류가 날 수 있습니다.
+- 이제 사용자용 파일인 `tmux.conf.local`(또는 `.tmux.conf.local`)의 첫 줄 바로 뒤에 추가합니다. 이 위치는 shell에서 heredoc 안쪽이라 실행되지 않습니다.
+- `test_remote_install.py`가 두 문제를 확인합니다.
+
 ## v0.2.0 (2026-12-23)
 
 버그 수정뿐 아니라 기존 기능(원격의 클립보드 텍스트 접근)을 없앴습니다. 0.x 버전에서는 호환되지 않는 변경에 minor를 올리는 관례에 따라 0.1.1에서 0.2.0으로 올렸습니다.

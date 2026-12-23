@@ -63,7 +63,7 @@ Windows 설치 파일은 [이 fork의 Releases](https://github.com/kimhongsu/tmu
 - Mac/Linux 설정과 로그: `~/.local/share/tmux-image-paste/`
 - 로그 파일: `background.log`
 
-원격 서버에서는 직접 지웁니다. tmux 설정 파일(`~/.tmux.conf` 또는 `~/.config/tmux/tmux.conf`)에서 아래 줄을 삭제하고 폴더를 지우세요.
+원격 서버에서는 직접 지웁니다. tmux 설정 파일(`~/.tmux.conf` 또는 `~/.config/tmux/tmux.conf`, Oh my tmux!는 뒤에 `.local`이 붙은 파일)에서 아래 줄을 삭제하고 폴더를 지우세요.
 
 ```bash
 # tmux 설정에서 삭제할 줄: source-file ~/.local/share/tmux-image-paste/tmux.conf
