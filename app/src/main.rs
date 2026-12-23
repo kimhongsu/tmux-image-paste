@@ -41,6 +41,8 @@ fn main() {
         let gone = instance::quit_running(&engine::home(), QUIT_WAIT);
         std::process::exit(i32::from(!gone));
     }
+    #[cfg(target_os = "linux")]
+    use_opengl_without_gpu();
     let in_tray = has("--tray");
     let Some(instance) = instance::Instance::claim(&engine::home(), !in_tray) else {
         return;
@@ -97,6 +99,29 @@ fn main() {
         })
         .detach();
     });
+}
+
+/// Without a GPU, Vulkan falls back to Mesa's software driver, and the one in Ubuntu 22.04
+/// (23.2) draws the whole window black. Software OpenGL draws it correctly.
+#[cfg(target_os = "linux")]
+fn use_opengl_without_gpu() {
+    const DRIVER_LISTS: [&str; 2] = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES"];
+    let has_gpu = std::fs::read_dir("/dev/dri").is_ok_and(|devices| {
+        devices
+            .flatten()
+            .any(|device| device.file_name().to_string_lossy().starts_with("renderD"))
+    });
+    if has_gpu
+        || DRIVER_LISTS
+            .iter()
+            .any(|name| std::env::var_os(name).is_some())
+    {
+        return;
+    }
+    for name in DRIVER_LISTS {
+        // SAFETY: `main` calls this before it starts any thread.
+        unsafe { std::env::set_var(name, "/nonexistent") };
+    }
 }
 
 /// The Dock icon and the menu bar are there only while the window is.
