@@ -108,7 +108,7 @@ def build_ui():
 
 def check_mac_programs(app):
     """Every program and library must run on the wanted CPU, and Apple Silicon needs signatures."""
-    checked = 0
+    checked, problems = 0, []
     for path in app.rglob("*"):
         if path.is_symlink() or not path.is_file():
             continue
@@ -119,9 +119,18 @@ def check_mac_programs(app):
             ["lipo", "-archs", str(path)], check=True, capture_output=True, text=True
         ).stdout.split()
         if MAC_ARCH not in found:
-            sys.exit(f"{path.relative_to(app)}: {MAC_ARCH}용이 아닙니다: {found}")
-        run("codesign", "--verify", "--strict", str(path))
+            problems.append(f"{path.relative_to(app)}: {MAC_ARCH}용이 아닙니다: {found}")
+        signature = subprocess.run(
+            ["codesign", "--verify", "--strict", "--all-architectures", str(path)],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if signature.returncode:
+            problems.append(signature.stderr.strip())
         checked += 1
+    if problems or not checked:
+        sys.exit("\n".join(["Mac 실행 파일 확인에 실패했습니다:", *problems]))
     print(f"{MAC_ARCH} 실행 파일과 library {checked}개를 확인했습니다")
 
 
@@ -194,6 +203,9 @@ def package_macos(engine, payload, version, releases, stem):
         "NSHighResolutionCapable": True,
     }
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+    # PyInstaller signs the library in a framework, but not the framework around it.
+    for framework in list(app.rglob("*.framework")):
+        run("codesign", "--force", "--sign", "-", str(framework))
     run("codesign", "--force", "--sign", "-", str(app))
     run("codesign", "--verify", "--deep", "--strict", str(app))
     check_mac_programs(app)
