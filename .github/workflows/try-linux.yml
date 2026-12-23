@@ -4,43 +4,38 @@ on:
     branches: [mac-linux]
 permissions:
   contents: read
+  actions: read
 jobs:
   ui:
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7.0.1
       - run: |
-          scripts/linux_build_packages.sh
-          sudo apt-get install -yq xvfb xclip dbus-x11 imagemagick x11-utils mesa-vulkan-drivers vulkan-tools fonts-noto-cjk
-      - uses: actions/cache@v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            app/target
-          key: ui-ubuntu-22.04-${{ hashFiles('app/**/Cargo.lock') }}
-      - run: |
-          cargo add env_logger
-          sed -i 's/^fn main() {$/fn main() {\n    env_logger::init();/' src/main.rs
-          cargo build
-        working-directory: app
-      - run: |
+          gh run download 51289711887 -R $GITHUB_REPOSITORY -n package-linux-amd64 -D pkg
+          sudo apt-get update -qq
+          sudo apt-get install -yqq xvfb xserver-xorg-video-dummy xserver-xorg-core tigervnc-standalone-server dbus-x11 imagemagick x11-utils mesa-utils mesa-vulkan-drivers vulkan-tools fonts-noto-cjk $(find $PWD/pkg -name '*.deb') > /dev/null
           mkdir shots
           cat > try.sh <<'S'
-          export TMUX_IMAGE_PASTE_HOME=/tmp/home TMUX_IMAGE_PASTE_ENGINE=/bin/false RUST_LOG=trace,zbus=warn,tracing=warn,naga=warn
-          shot() { import -window root shots/$1.png; identify -format "$1: %k colors\n" shots/$1.png; }
-          vkcube --c 200 > shots/vkcube.log 2>&1 & sleep 3; shot vkcube; wait
-          app/target/debug/tmux-image-paste > shots/app.log 2>&1 & pid=$!
-          for t in 3 10 25; do sleep $((t - ${last:-0})); last=$t; shot app$t; ps -o time,pcpu,stat -p $pid; done
-          id=$(xwininfo -root -tree | grep 880x600 | awk '{print $1}')
-          import -window $id shots/window.png; identify -format "window: %k colors\n" shots/window.png
-          xwininfo -id $id -stats
-          sudo gdb -p $pid -batch -ex 'thread apply all bt 25' > shots/threads.txt 2>&1
-          app/target/debug/tmux-image-paste --quit
+          n=$1
+          export TMUX_IMAGE_PASTE_HOME=/tmp/home-$n
+          shot() { import -window root shots/$n-$1.png; identify -format "$n $1: %k colors\n" shots/$n-$1.png; }
+          glxgears > /dev/null 2>&1 & p=$!; sleep 3; shot glxgears; kill $p
+          vkcube > /dev/null 2>&1 & p=$!; sleep 3; shot vkcube; kill $p
+          tmux-image-paste > shots/$n.log 2>&1 & sleep 8; shot app
+          tmux-image-paste --quit
           S
-          sudo apt-get install -yq gdb
-          timeout 100 xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session bash try.sh
+          S='-screen 0 1280x800x24'
+          timeout 60 xvfb-run -a -s "$S" dbus-run-session bash try.sh xvfb || true
+          timeout 60 xvfb-run -a -s "$S -extension MIT-SHM" dbus-run-session bash try.sh noshm || true
+          Xvnc :77 -geometry 1280x800 -depth 24 -SecurityTypes None -localhost > /dev/null 2>&1 & sleep 2
+          DISPLAY=:77 timeout 60 dbus-run-session bash try.sh xvnc || true
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: try
+          name: try-${{ matrix.os }}
           path: shots
