@@ -17,6 +17,7 @@ ruff = "0.17.6"
 [tool.poetry.group.package.dependencies]
 pyinstaller = "6.22.3"
 python-xlib = { version = "0.33", markers = "sys_platform == 'linux'" }
+markdown = {version = "3.11.4", python = ">=3.11"}
 
 [tool.ruff]
 target-version = "py39"
