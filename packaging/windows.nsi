@@ -14,7 +14,7 @@ Section
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TmuxImagePaste" "DisplayName" "tmux Image Paste"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TmuxImagePaste" "DisplayVersion" "@VERSION@"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TmuxImagePaste" "Publisher" "Panghuli Studio"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TmuxImagePaste" "UninstallString" '$"$INSTDIR\Uninstall.exe$"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TmuxImagePaste" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   CreateShortcut "$SMPROGRAMS\tmux Image Paste.lnk" "$INSTDIR\tmux Image Paste.exe"
   CreateShortcut "$DESKTOP\tmux Image Paste.lnk" "$INSTDIR\tmux Image Paste.exe"
 SectionEnd

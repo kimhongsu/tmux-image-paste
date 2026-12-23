@@ -64,14 +64,16 @@ def ssh_args(config, copy=False):
 def run(args, **kwargs):
     if platform.system() == "Windows":
         kwargs.setdefault("creationflags", subprocess.CREATE_NO_WINDOW)
-    result = subprocess.run(
-        args, capture_output=True, text=True, encoding="utf-8", timeout=180, check=False, **kwargs
+    # Text-mode pipes on Windows turn "\n" into "\r\n", which breaks scripts sent to Linux.
+    if "input" in kwargs:
+        kwargs["input"] = kwargs["input"].encode("utf-8")
+    result = subprocess.run(args, capture_output=True, timeout=180, check=False, **kwargs)
+    stdout, stderr = (
+        data.decode("utf-8", errors="replace").strip() for data in (result.stdout, result.stderr)
     )
     if result.returncode:
-        raise RuntimeError(
-            (result.stderr or result.stdout or f"程序退出：{result.returncode}").strip()
-        )
-    return result.stdout.strip()
+        raise RuntimeError(stderr or stdout or f"程序退出：{result.returncode}")
+    return stdout
 
 
 def remote_install_script(remote_port):

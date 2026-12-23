@@ -3,6 +3,7 @@ import os
 import shlex
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -89,6 +90,17 @@ class DesktopTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             core.validate_config({"host": "work", "port": 22})
         self.assertEqual(core.validate_config({"host": "work", "ssh_port": 22})["ssh_port"], 22)
+
+    def test_command_input_keeps_unix_line_endings(self):
+        echo = "import sys; print(sys.stdin.buffer.read().hex())"
+        received = core.run([sys.executable, "-c", echo], input="set -eu\necho ok\n")
+        self.assertEqual(bytes.fromhex(received), b"set -eu\necho ok\n")
+
+    def test_remote_payload_uses_unix_line_endings(self):
+        source = Path(__file__).resolve().parents[1] / "src"
+        for name in ["tmux-image-paste", "tmux.conf"]:
+            with self.subTest(name=name):
+                self.assertNotIn(b"\r", (source / name).read_bytes())
 
     def test_windows_uses_local_application_data(self):
         with (

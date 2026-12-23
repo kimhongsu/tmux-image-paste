@@ -1,0 +1,3 @@
+# Uploaded to Linux as-is, so Windows checkouts must keep LF.
+src/tmux-image-paste text eol=lf
+src/tmux.conf text eol=lf
