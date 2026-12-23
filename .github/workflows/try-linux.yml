@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04]
+        os: [ubuntu-22.04, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -37,8 +37,9 @@ jobs:
           $APP --quit; echo "$n quit $?"
           S
           run() { n=$1; shift; env "$@" timeout 50 xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session bash try.sh $n; }
-          run plain A=1 & run immediate MESA_VK_WSI_PRESENT_MODE=immediate & wait
-          run mailbox MESA_VK_WSI_PRESENT_MODE=mailbox & run trace A=1 & wait
+          vulkaninfo --summary 2>/dev/null | grep -E "deviceName|driverInfo" || true
+          run vulkan A=1 & run gl VK_ICD_FILENAMES=/none.json VK_DRIVER_FILES=/none.json & wait
+          tail -n 5 shots/*.log
           gzip -f shots/*.xwd shots/x11.txt || true
       - if: always()
         uses: actions/upload-artifact@v7.0.2
