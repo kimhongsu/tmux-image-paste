@@ -35,6 +35,8 @@ def main():
             run("git", "clone", "-c", "core.autocrlf=false", "--no-checkout", url, str(checkout))
         run("git", "fetch", "origin", revision, cwd=checkout)
         run("git", "checkout", "--force", "--detach", revision, cwd=checkout)
+        # Files added by a patch would stop the same patch from applying again.
+        run("git", "clean", "-fdq", cwd=checkout)
         for patch in sorted((ROOT / "patches").glob(f"{name}-*.patch")):
             run("git", "apply", str(patch), cwd=checkout)
         (DIST / f"LICENSE.{name}").write_bytes((checkout / "LICENSE").read_bytes())

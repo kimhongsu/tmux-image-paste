@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import json
 import os
 import platform
 import plistlib
@@ -9,12 +10,114 @@ import sys
 import tarfile
 from pathlib import Path
 
+import tomllib
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from scripts import manual  # noqa: E402
 
-def run(*args):
-    subprocess.run(args, check=True)
+NAME = "tmux Image Paste"
+ENGINE = "tmux-image-paste-engine"
+WINDOWS_TARGET = "x86_64-pc-windows-msvc"
+
+
+def run(*args, **kwargs):
+    subprocess.run(args, check=True, **kwargs)
+
+
+def check_versions(version):
+    """The updater compares the UI version with the release, so all three must agree."""
+    for name, section in [("pyproject.toml", "project"), ("app/Cargo.toml", "package")]:
+        found = tomllib.loads((ROOT / name).read_text(encoding="utf-8"))[section]["version"]
+        if found != version:
+            sys.exit(f"{name}의 버전이 다릅니다: {found} (desktop/core.py: {version})")
+
+
+def cargo_metadata(*args):
+    result = subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--locked", *args],
+        cwd=ROOT / "app",
+        check=True,
+        capture_output=True,
+    )
+    return json.loads(result.stdout)
+
+
+def rust_licenses(target):
+    """License texts of every crate that ends up in the UI program."""
+    metadata = cargo_metadata("--filter-platform", target)
+    nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
+    wanted, queue = set(), [metadata["resolve"]["root"]]
+    while queue:
+        package = queue.pop()
+        if package not in wanted:
+            wanted.add(package)
+            queue += [
+                dep["pkg"]
+                for dep in nodes[package]["deps"]
+                if any(kind["kind"] is None for kind in dep["dep_kinds"])
+            ]
+    parts = []
+    for package in sorted(metadata["packages"], key=lambda item: item["name"]):
+        if package["id"] not in wanted or package["source"] is None:
+            continue
+        folder = Path(package["manifest_path"]).parent
+        texts = [
+            path.read_text(encoding="utf-8", errors="replace").strip()
+            for path in sorted(folder.iterdir())
+            if path.is_file()
+            and path.name.upper().startswith(("LICENSE", "LICENCE", "COPYING", "NOTICE"))
+        ]
+        title = f"{package['name']} {package['version']} ({package['license'] or 'see below'})"
+        source = package["repository"] or f"https://crates.io/crates/{package['name']}"
+        parts.append("\n\n".join([f"{'=' * 78}\n{title}\n{source}", *texts]))
+    return "\n\n".join(parts) + "\n"
+
+
+def build_ui():
+    run("cargo", "build", "--release", "--locked", cwd=ROOT / "app")
+    suffix = ".exe" if platform.system() == "Windows" else ""
+    return Path(
+        cargo_metadata("--no-deps")["target_directory"], "release/tmux-image-paste" + suffix
+    )
+
+
+def windows_installer(source, version, output, name=NAME, key="TmuxImagePaste"):
+    size = sum(path.stat().st_size for path in source.rglob("*") if path.is_file())
+    values = {
+        "NAME": name,
+        "KEY": key,
+        "VERSION": version,
+        "PUBLISHER": "tmux-image-paste",
+        "SOURCE": source,
+        "OUTPUT": output,
+        "ICON": ROOT / "app/assets/app.ico",
+        "SIZE_KB": size // 1024,
+    }
+    script = (ROOT / "packaging/windows.nsi").read_text(encoding="utf-8")
+    for placeholder, value in values.items():
+        script = script.replace(f"@{placeholder}@", str(value))
+    path = ROOT / ".build/installer.nsi"
+    path.write_text(script, encoding="utf-8-sig")
+    nsis = shutil.which("makensis") or r"C:\Program Files (x86)\NSIS\makensis.exe"
+    run(nsis, "/V2", "/WX", str(path))
+
+
+def package_windows(engine, payload, version, output):
+    folder = ROOT / "dist/desktop" / NAME
+    shutil.rmtree(folder, ignore_errors=True)
+    shutil.copytree(engine, folder / "engine")
+    shutil.copy2(build_ui(), folder / f"{NAME}.exe")
+    licenses = folder / "licenses"
+    licenses.mkdir()
+    for path in [*payload.glob("LICENSE*"), *(ROOT / "app/assets").rglob("LICENSE*")]:
+        shutil.copy2(path, licenses / path.name)
+    (licenses / "LICENSE.Rust-crates.txt").write_text(
+        rust_licenses(WINDOWS_TARGET), encoding="utf-8"
+    )
+    manual.build(folder / "manual")
+    windows_installer(folder, version, output)
 
 
 def main():
@@ -23,13 +126,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-build", action="store_true")
     args = parser.parse_args()
+    if platform.system() != "Windows":
+        sys.exit("v0.3.0의 새 화면은 아직 Windows 설치 파일만 만들 수 있습니다.")
+    check_versions(VERSION)
     if not args.skip_build:
         run(sys.executable, str(ROOT / "scripts/build.py"))
     system = platform.system()
     arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "amd64"
     target = {"Darwin": "macos", "Windows": "windows", "Linux": "linux"}[system]
     payload = ROOT / ".build/payload"
-    payload.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(payload, ignore_errors=True)
+    payload.mkdir(parents=True)
     suffix = ".exe" if system == "Windows" else ""
     for name in [
         "cc-clip" + suffix,
@@ -56,11 +163,11 @@ def main():
         "--windowed",
         "--onedir",
         "--name",
-        "tmux Image Paste",
+        ENGINE,
         "--paths",
         str(ROOT),
         "--distpath",
-        str(ROOT / "dist/desktop"),
+        str(ROOT / ".build/engine"),
         "--workpath",
         str(ROOT / ".build/frozen"),
         "--specpath",
@@ -102,17 +209,9 @@ def main():
             str(releases / (stem + ".zip")),
         )
     elif system == "Windows":
-        shutil.make_archive(str(releases / stem), "zip", binary_dir)
-        nsis = shutil.which("makensis") or r"C:\Program Files (x86)\NSIS\makensis.exe"
-        installer = ROOT / ".build/installer.nsi"
-        template = (ROOT / "packaging/windows.nsi").read_text()
-        template = (
-            template.replace("@VERSION@", VERSION)
-            .replace("@SOURCE@", str(binary_dir))
-            .replace("@OUTPUT@", str(releases / (stem + "-setup.exe")))
+        package_windows(
+            ROOT / ".build/engine" / ENGINE, payload, VERSION, releases / (stem + "-setup.exe")
         )
-        installer.write_text(template)
-        run(nsis, str(installer))
     else:
         with tarfile.open(releases / (stem + ".tar.gz"), "w:gz") as archive:
             archive.add(binary_dir, arcname="tmux-image-paste")

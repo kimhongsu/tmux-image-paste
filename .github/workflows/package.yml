@@ -1,23 +1,13 @@
 name: Package
 on:
   workflow_dispatch:
-    inputs:
-      platform:
-        description: 构建全部平台，或只重建 Windows
-        type: choice
-        default: all
-        options:
-          - all
-          - windows
 permissions:
   contents: read
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(inputs.platform == 'windows' && '[{"os":"windows-latest","target":"windows-amd64"}]' || '[{"os":"macos-15","target":"macos-arm64"},{"os":"macos-15-intel","target":"macos-amd64"},{"os":"windows-latest","target":"windows-amd64"},{"os":"ubuntu-22.04","target":"linux-amd64"}]') }}
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-python@v7.1.0
@@ -26,42 +16,22 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version: '1.27.4'
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y python3-tk xclip xvfb xterm tmux
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: choco install nsis -y --no-progress
+      - run: choco install nsis -y --no-progress
       - run: python -m pip install poetry==2.5.2
-      - run: poetry check --lock && poetry sync --only package
-      - run: poetry run python -m unittest discover -s tests -v
-        if: runner.os != 'Windows'
-      - run: poetry run python -m unittest discover -s tests -p test_desktop.py -v
-        if: runner.os == 'Windows'
+      - run: poetry check --lock && poetry sync --with package
+      - run: poetry run python -m unittest discover -s tests -p "test_[!m]*.py" -v
       - run: poetry run python scripts/package.py
       - run: poetry run python -m unittest discover -s tests -p test_clipboard_service.py -v
-      - name: Verify frozen application
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = macOS ]; then
-            "dist/desktop/tmux Image Paste.app/Contents/MacOS/tmux Image Paste" --self-test "$RUNNER_TEMP/self-test.json"
-          else
-            "dist/desktop/tmux Image Paste/tmux Image Paste" --self-test "$RUNNER_TEMP/self-test.json"
-          fi
-          cat "$RUNNER_TEMP/self-test.json"
-      - name: Verify Windows frozen application
-        if: runner.os == 'Windows'
+      - name: Verify packaged engine
         shell: pwsh
         run: |
           $testPath = "$env:RUNNER_TEMP\self-test.json"
-          $process = Start-Process 'dist\desktop\tmux Image Paste\tmux Image Paste.exe' -ArgumentList '--self-test', $testPath -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw 'Frozen app failed' }
+          $engine = 'dist\desktop\tmux Image Paste\engine\tmux-image-paste-engine.exe'
+          $process = Start-Process $engine -ArgumentList '--self-test', $testPath -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw 'Packaged engine failed' }
           Get-Content $testPath
-      - name: Verify X11 image and text paste
-        if: runner.os == 'Linux'
-        run: xvfb-run -a poetry run python tests/x11_integration.py
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: package-${{ matrix.target }}
+          name: package-windows-amd64
           path: dist/release/*
           retention-days: 7
