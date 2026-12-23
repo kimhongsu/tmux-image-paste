@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 REMOTE = ".local/share/tmux-image-paste"
 LABEL = "com.panghuli.tmux-image-paste.desktop"
 
