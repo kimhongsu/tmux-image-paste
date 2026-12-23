@@ -219,6 +219,7 @@ def keyscan():
 def clipboard():
     import secrets
     from http.server import BaseHTTPRequestHandler, HTTPServer
+    from socketserver import TCPServer
 
     record("clipboard", env={k: v for k, v in os.environ.items() if k.startswith("CC_CLIP_")})
     if (ROOT / "clipboard-crash").exists():
@@ -233,7 +234,12 @@ def clipboard():
         def log_message(self, *_):
             pass
 
-    server = HTTPServer(("127.0.0.1", int(ARGS[ARGS.index("--port") + 1])), Handler)
+    class Server(HTTPServer):
+        def server_bind(self):
+            # Without the slow name lookup, as in the engine's own server.
+            TCPServer.server_bind(self)
+
+    server = Server(("127.0.0.1", int(ARGS[ARGS.index("--port") + 1])), Handler)
     path = Path(os.environ["HOME"], ".cache/cc-clip/session.token")
     path.parent.mkdir(parents=True, exist_ok=True)
     if "--rotate-token" in ARGS or not path.exists():

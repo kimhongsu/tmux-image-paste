@@ -3,6 +3,7 @@
 import hmac
 import json
 import re
+import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -157,6 +158,11 @@ class ApiServer(ThreadingHTTPServer):
     def __init__(self, engine, token):
         super().__init__(("127.0.0.1", 0), Handler)
         self.engine, self.token = engine, token
+
+    def server_bind(self):
+        # HTTPServer also looks up the name of 127.0.0.1, which takes seconds on a Mac.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
 
     def close(self):
         self.shutdown()  # Otherwise the serving thread keeps using the closed socket.

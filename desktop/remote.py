@@ -19,6 +19,7 @@ umask 077
 """
 # The lock is closed for tmux (9>&-) so a server it starts cannot keep it.
 LOCK = """mkdir -p "$base"
+chmod 700 "$base"
 if command -v flock >/dev/null; then
     exec 9>"$base/lock"
     flock -w 60 9 || { echo '다른 PC의 설치가 끝나지 않았습니다. 잠시 후 다시 시도하세요.' >&2; exit 1; }

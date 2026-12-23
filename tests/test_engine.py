@@ -718,6 +718,12 @@ class ApiTests(EngineCase):
         self.assertEqual(self.call("POST", "/quit"), (200, {}))
         self.assertTrue(self.engine.closing.wait(5))
 
+    def test_starting_needs_no_name_lookup(self):
+        with patch("socket.getfqdn", side_effect=AssertionError):
+            api = ApiServer(self.engine, "secret")
+        api.server_close()
+        self.assertGreater(api.server_port, 0)
+
     def test_closing_ends_the_serving_thread_without_an_error(self):
         api = ApiServer(self.engine, "secret")
         errors = []
