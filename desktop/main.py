@@ -13,7 +13,7 @@ def main():
         import platform
         import subprocess
 
-        from desktop.core import payload_dir, validate_config
+        from desktop.core import payload_file
 
         suffix = ".exe" if platform.system() == "Windows" else ""
         for name in [
@@ -23,11 +23,12 @@ def main():
             "tmux-image-paste",
             "tmux.conf",
         ]:
-            if not (payload_dir() / name).is_file():
+            if not payload_file(name).is_file():
                 raise RuntimeError(f"설치 패키지에 빠진 구성 요소: {name}")
-        validate_config({"host": "example-vps"})
+        import desktop.engine.main  # noqa: F401
+
         subprocess.run(
-            [str(payload_dir() / ("cc-clip" + suffix)), "--version"],
+            [str(payload_file("cc-clip" + suffix)), "--version"],
             check=True,
             capture_output=True,
         )
@@ -48,29 +49,20 @@ def main():
         Path(sys.argv[sys.argv.index("--self-test") + 1]).write_text(
             json.dumps({"version": VERSION, "ok": True})
         )
+    elif "--engine" in sys.argv:
+        from desktop.engine.main import main as engine
+
+        sys.exit(engine(sys.argv[1:]))
     elif "--stop" in sys.argv:
-        from desktop.background import stop_background
-        from desktop.core import startup
+        from desktop.engine.main import stop_engine
 
-        startup(False)
-        stop_background()
-    elif "--background" in sys.argv:
-        from desktop.core import base_dir
-
-        base_dir().mkdir(parents=True, exist_ok=True)
-        log = (base_dir() / "background.log").open("a", encoding="utf-8", buffering=1)
-        sys.stdout = sys.stderr = log
-        from desktop.background import main as background
-
-        background()
+        sys.exit(stop_engine())
     elif "--keys" in sys.argv:
         from desktop.hooks import main as keys
 
         keys()
     else:
-        from desktop.gui import main as gui
-
-        gui()
+        sys.exit("사용법: --engine [--ui-exe <화면 프로그램 경로>] | --stop")
 
 
 if __name__ == "__main__":

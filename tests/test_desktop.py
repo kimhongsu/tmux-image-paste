@@ -1,27 +1,19 @@
 import json
 import os
 import re
-import shlex
-import socket
-import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from desktop import core, hooks
 
 
 class DesktopTests(unittest.TestCase):
-    def test_busy_local_port_is_rejected(self):
-        with socket.socket() as server:
-            server.bind(("127.0.0.1", 0))
-            with self.assertRaises(RuntimeError):
-                core.check_local_port(server.getsockname()[1])
-
     def test_clipboard_request_satisfies_upstream_auth_contract(self):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
@@ -43,59 +35,18 @@ class DesktopTests(unittest.TestCase):
                 token.parent.mkdir(parents=True)
                 token.write_text("test-token\n")
                 with (
-                    patch("desktop.core.base_dir", return_value=base),
-                    patch("desktop.hooks.load_config", return_value={"port": server.server_port}),
+                    patch.dict(
+                        os.environ,
+                        {
+                            "TMUX_IMAGE_PASTE_HOME": directory,
+                            "TMUX_IMAGE_PASTE_PORT": str(server.server_port),
+                        },
+                    ),
                 ):
                     self.assertTrue(hooks.clipboard_has_image())
         finally:
             server.shutdown()
             server.server_close()
-
-    @unittest.skipIf(os.name == "nt", "Bash health probe runs on the Linux SSH host")
-    def test_health_probe_checks_service_identity(self):
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):
-                self.send_response(200)
-                self.end_headers()
-                self.wfile.write(b'{"service":"cc-clip"}\n')
-
-            def log_message(self, *_):
-                pass
-
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            result = subprocess.run(
-                shlex.split(core.health_probe_command(server.server_port)), check=False, timeout=5
-            )
-            self.assertEqual(result.returncode, 0)
-        finally:
-            server.shutdown()
-            server.server_close()
-
-    def test_destination_and_ssh_port_are_separate_arguments(self):
-        config = core.validate_config({"host": "person@example.com", "ssh_port": 2222})
-        self.assertEqual(core.ssh_args(config)[-2:], ["-p", "2222"])
-        self.assertEqual(core.ssh_args(config, copy=True)[-2:], ["-P", "2222"])
-
-    def test_ssh_alias_keeps_its_configured_port(self):
-        config = core.validate_config({"host": "work-vps"})
-        self.assertNotIn("-p", core.ssh_args(config))
-
-    def test_shell_metacharacters_are_rejected(self):
-        for host in ["-Fmalicious", "example.com;id", "host $(id)", "a\nb"]:
-            with self.assertRaises(ValueError):
-                core.validate_config({"host": host})
-
-    def test_nonprivileged_channel_ports(self):
-        with self.assertRaises(ValueError):
-            core.validate_config({"host": "work", "port": 22})
-        self.assertEqual(core.validate_config({"host": "work", "ssh_port": 22})["ssh_port"], 22)
-
-    def test_command_input_keeps_unix_line_endings(self):
-        echo = "import sys; print(sys.stdin.buffer.read().hex())"
-        received = core.run([sys.executable, "-c", echo], input="set -eu\necho ok\n")
-        self.assertEqual(bytes.fromhex(received), b"set -eu\necho ok\n")
 
     def test_remote_payload_uses_unix_line_endings(self):
         source = Path(__file__).resolve().parents[1] / "src"
@@ -106,8 +57,8 @@ class DesktopTests(unittest.TestCase):
     def test_user_messages_are_not_chinese(self):
         root = Path(__file__).resolve().parents[1]
         for folder in ["desktop", "scripts", "src", "packaging"]:
-            for path in sorted((root / folder).iterdir()):
-                if path.is_file():
+            for path in sorted((root / folder).rglob("*.*")):
+                if path.suffix != ".pyc" and path.is_file():
                     with self.subTest(path=path.name):
                         found = re.findall("[\u4e00-\u9fff]+", path.read_text(encoding="utf-8"))
                         self.assertEqual(found, [])
@@ -117,18 +68,88 @@ class DesktopTests(unittest.TestCase):
             patch("desktop.core.platform.system", return_value="Windows"),
             patch.dict(os.environ, {"LOCALAPPDATA": "/tmp/local-app-data"}),
         ):
+            os.environ.pop("TMUX_IMAGE_PASTE_HOME", None)
             self.assertEqual(core.base_dir(), Path("/tmp/local-app-data/tmux-image-paste"))
 
-    def test_configuration_is_private_and_round_trips(self):
+    def test_test_folder_override(self):
+        with patch.dict(os.environ, {"TMUX_IMAGE_PASTE_HOME": "/tmp/elsewhere"}):
+            self.assertEqual(core.base_dir(), Path("/tmp/elsewhere"))
+
+    def test_windows_autostart_runs_the_ui_in_the_tray(self):
+        values = {"TmuxImagePaste": "old.exe --background"}
+        registry = MagicMock()
+        registry.SetValueEx.side_effect = lambda _k, name, _r, _t, value: values.update(
+            {name: value}
+        )
+        registry.DeleteValue.side_effect = lambda _k, name: values.pop(name)
+        with (
+            patch("desktop.core.platform.system", return_value="Windows"),
+            patch.dict(sys.modules, {"winreg": registry}),
+        ):
+            core.startup(True, r"C:\Apps\tmux Image Paste.exe")
+            self.assertEqual(values, {"TmuxImagePaste": r'"C:\Apps\tmux Image Paste.exe" --tray'})
+            core.startup(False, "")
+            self.assertEqual(values, {})
+
+
+class PasteKeyTests(unittest.TestCase):
+    DOWN, UP = 0x100, 0x101
+    V, F12 = 0x56, 0x7B
+
+    def setUp(self):
+        self.events = []
+        self.control = self.image = self.terminal = self.sent = True
+        self.keys = hooks.PasteKeys(
+            control_down=lambda: self.control,
+            has_image=lambda: self.image,
+            is_terminal=lambda: self.terminal,
+            send_f12=lambda: self.events.append("send") or self.sent,
+            record=lambda: self.events.append("record"),
+        )
+
+    def test_paste_is_recorded_before_f12_is_sent(self):
+        self.assertTrue(self.keys.handle(self.V, self.DOWN, False))
+        self.assertEqual(self.events, ["record", "send"])
+        self.assertTrue(self.keys.handle(self.V, self.UP, False))
+        self.assertFalse(self.keys.handle(self.V, self.UP, False))
+
+    def test_other_pastes_pass_through(self):
+        for name in ("control", "image", "terminal"):
+            with self.subTest(name=name):
+                setattr(self, name, False)
+                self.assertFalse(self.keys.handle(self.V, self.DOWN, False))
+                self.assertEqual(self.events, [])
+                setattr(self, name, True)
+
+    def test_failed_input_keeps_the_original_key(self):
+        self.sent = False
+        self.assertFalse(self.keys.handle(self.V, self.DOWN, False))
+        self.assertFalse(self.keys.handle(self.V, self.UP, False))
+
+    def test_f12_pressed_in_a_terminal_is_recorded_and_passes(self):
+        self.assertFalse(self.keys.handle(self.F12, self.DOWN, False))
+        self.assertEqual(self.events, ["record"])
+        self.assertFalse(self.keys.handle(self.F12, self.UP, False))
+        self.assertFalse(self.keys.handle(self.F12, self.DOWN, True))
+        self.terminal = False
+        self.assertFalse(self.keys.handle(self.F12, self.DOWN, False))
+        self.assertEqual(self.events, ["record"])
+
+    def test_recording_updates_the_file_time_quickly(self):
         with (
             tempfile.TemporaryDirectory() as directory,
-            patch("desktop.core.base_dir", return_value=Path(directory)),
+            patch.dict(os.environ, {"TMUX_IMAGE_PASTE_HOME": directory}),
         ):
-            config = core.validate_config({"host": "work", "port": 29339, "remote_port": 39339})
-            core.save_config(config)
-            self.assertEqual(core.load_config(), config)
-            if os.name != "nt":
-                self.assertEqual((Path(directory) / "config.json").stat().st_mode & 0o777, 0o600)
+            hooks.record_paste()
+            path = Path(directory) / "last-paste"
+            os.utime(path, (1, 1))
+            started = time.perf_counter()
+            for _ in range(100):
+                hooks.record_paste()
+            self.assertLess((time.perf_counter() - started) / 100, 0.02)
+            self.assertLess(abs(time.time() - path.stat().st_mtime), 5)
+        with patch.dict(os.environ, {"TMUX_IMAGE_PASTE_HOME": directory}):
+            hooks.record_paste()  # A missing folder must not break the hook.
 
 
 if __name__ == "__main__":
