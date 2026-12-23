@@ -184,7 +184,7 @@ def linked_packages(program):
     folder = ROOT / ".build/shlibdeps"
     (folder / "debian").mkdir(parents=True, exist_ok=True)
     (folder / "debian/control").write_text(
-        "Source: tmux-image-paste\n\nPackage: tmux-image-paste\n"
+        "Source: tmux-image-paste\n\nPackage: tmux-image-paste\nArchitecture: any\n"
     )
     result = subprocess.run(
         ["dpkg-shlibdeps", "-O", str(program)],
