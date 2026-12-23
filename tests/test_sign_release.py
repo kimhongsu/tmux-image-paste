@@ -42,7 +42,7 @@ def run(*args, answers=()):
 
 def rust_key(text):
     return bytes(
-        int(value, 16) for value in re.findall(r"0x([0-9a-f]{2})\b", text.split("[u8; 32]")[1])
+        int(value, 16) for value in re.findall(r"0x([0-9a-f]{2})\b", text.split("[u8; 32]")[-1])
     )
 
 
