@@ -1,0 +1,165 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod api;
+mod app;
+mod engine;
+mod instance;
+mod manual;
+mod model;
+mod theme;
+mod tray;
+mod update;
+mod views;
+
+use futures::{StreamExt as _, channel::mpsc};
+use gpui_kit::{component::TitleBar, *};
+
+use app::AppModel;
+use instance::Request;
+use model::Alert;
+use tray::{Action, Tray};
+use views::shell::Shell;
+
+const APP_NAME: &str = "tmux Image Paste";
+/// How long `--quit` waits. A little longer than a running app takes at most to end.
+const QUIT_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+const APP_ID: &str = "kimhongsu.tmux-image-paste";
+
+#[derive(Default)]
+struct MainWindow {
+    handle: Option<AnyWindowHandle>,
+    /// Opening takes a moment, and a double click on the tray asks twice.
+    opening: bool,
+}
+
+impl Global for MainWindow {}
+
+fn main() {
+    let has = |option: &str| std::env::args().skip(1).any(|argument| argument == option);
+    // The installer runs this before it replaces files.
+    if has("--quit") {
+        let gone = instance::quit_running(&engine::home(), QUIT_WAIT);
+        std::process::exit(i32::from(!gone));
+    }
+    let in_tray = has("--tray");
+    let Some(instance) = instance::Instance::claim(&engine::home(), !in_tray) else {
+        return;
+    };
+    gpui_kit::application()
+        .with_assets(theme::AppAssets)
+        // Closing the window leaves the app in the tray.
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            gpui_kit::init(cx);
+            component::set_locale("ko");
+            theme::load_fonts(cx);
+            views::bind_keys(cx);
+            cx.set_global(MainWindow::default());
+
+            let (sender, mut actions) = mpsc::unbounded();
+            let model = cx.new(AppModel::new);
+            let calls = sender.clone();
+            instance.listen(move |request| {
+                let _ = calls.unbounded_send(match request {
+                    Request::Show => Action::Show,
+                    Request::Quit => Action::Quit,
+                });
+            });
+
+            match Tray::new(model.read(cx).look(), sender) {
+                Ok(mut tray) => {
+                    cx.observe(&model, move |model, cx| tray.show(model.read(cx).look()))
+                        .detach();
+                }
+                // Without a tray icon the window is the only way in.
+                Err(_) => show_window(&model, cx),
+            }
+            notify_about_failures(&model, cx);
+
+            if !in_tray {
+                show_window(&model, cx);
+            }
+            cx.spawn(async move |cx| {
+                while let Some(action) = actions.next().await {
+                    cx.update(|cx| run(action, &model, cx));
+                }
+            })
+            .detach();
+        });
+}
+
+fn run(action: Action, model: &Entity<AppModel>, cx: &mut App) {
+    match action {
+        Action::Show => show_window(model, cx),
+        Action::ConnectAll => model.update(cx, |model, cx| model.set_all_connected(true, cx)),
+        Action::DisconnectAll => model.update(cx, |model, cx| model.set_all_connected(false, cx)),
+        Action::Install => model.update(cx, |model, cx| model.install_update(cx)),
+        Action::Manual => manual::open(cx),
+        Action::Quit => model.update(cx, |model, cx| model.quit(cx)),
+    }
+}
+
+fn show_window(model: &Entity<AppModel>, cx: &mut App) {
+    let main = cx.global::<MainWindow>();
+    if main.opening {
+        return;
+    }
+    if let Some(handle) = main.handle
+        && handle
+            .update(cx, |_, window, _| window.activate_window())
+            .is_ok()
+    {
+        return;
+    }
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::centered(None, size(px(880.), px(600.)), cx)),
+        window_min_size: Some(size(px(720.), px(480.))),
+        titlebar: Some(TitlebarOptions {
+            title: Some(APP_NAME.into()),
+            ..TitleBar::title_bar_options()
+        }),
+        app_id: Some(APP_ID.into()),
+        // UI checks run while someone else uses the PC.
+        focus: !cfg!(feature = "driver"),
+        ..TitleBar::window_options()
+    };
+    let model = model.clone();
+    cx.global_mut::<MainWindow>().opening = true;
+    let window = gpui_kit::open_window(options, cx, move |window, cx| {
+        cx.new(|cx| Shell::new(model, window, cx))
+    });
+    cx.spawn(async move |cx| {
+        let window = window.await;
+        cx.update(|cx| {
+            cx.set_global(MainWindow {
+                handle: window.ok().map(|(handle, _)| handle),
+                opening: false,
+            });
+        });
+    })
+    .detach();
+}
+
+/// A system notification for each new failure, unless the window already shows it.
+fn notify_about_failures(model: &Entity<AppModel>, cx: &mut App) {
+    // Notifications register the app in the registry, which a test run must not touch.
+    if engine::isolated_home().is_some() {
+        return;
+    }
+    cx.set_app_identity(APP_ID, APP_NAME);
+    cx.on_system_notification_response({
+        let model = model.clone();
+        move |_, cx| show_window(&model, cx)
+    });
+    cx.subscribe(model, |_, alert: &Alert, cx| {
+        if cx.active_window().is_none() {
+            cx.show_system_notification(SystemNotification {
+                tag: alert.title.clone().into(),
+                title: alert.title.clone().into(),
+                body: alert.body.clone().into(),
+                actions: Vec::new(),
+            });
+        }
+    })
+    .detach();
+}

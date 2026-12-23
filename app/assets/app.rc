@@ -1,0 +1,22 @@
+#pragma code_page(65001)
+1 ICON "app.ico"
+
+1 VERSIONINFO
+FILEVERSION 0,3,0,0
+PRODUCTVERSION 0,3,0,0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "041204B0"
+        BEGIN
+            VALUE "FileDescription", "tmux Image Paste"
+            VALUE "ProductName", "tmux Image Paste"
+            VALUE "FileVersion", "0.3.0"
+            VALUE "ProductVersion", "0.3.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x412, 1200
+    END
+END
