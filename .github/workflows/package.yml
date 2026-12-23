@@ -55,6 +55,12 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version: '1.27.4'
+      - uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: package-${{ matrix.os }}-${{ hashFiles('app/Cargo.lock') }}
       - if: runner.os == 'Linux'
         run: |
           scripts/linux_build_packages.sh
