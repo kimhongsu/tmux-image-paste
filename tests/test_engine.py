@@ -730,8 +730,10 @@ class ProcessTests(EngineCase):
         }
 
     def launch(self, wait=True):
+        # On Windows a venv's python.exe starts the real one, which has another process id.
+        python = getattr(sys, "_base_executable", sys.executable)
         process = subprocess.Popen(
-            [sys.executable, str(ROOT / "desktop/main.py"), "--engine", "--ui-exe", "unused.exe"],
+            [python, str(ROOT / "desktop/main.py"), "--engine", "--ui-exe", "unused.exe"],
             env=self.env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -842,7 +844,14 @@ class RealScriptTests(EngineCase):
         old = (client / "session.token").read_text()
         other = self.add("other", connect=False)
         self.engine.delete_server(other, False)
-        self.until(lambda: (client / "session.token").read_text() != old)
+
+        def token_changed():
+            try:
+                return (client / "session.token").read_text() != old
+            except PermissionError:
+                return False  # Windows blocks reading while the file is being replaced.
+
+        self.until(token_changed)
         self.until(lambda: self.engine.workers[server_id]._check(self.store.get(server_id)))
         result = self.engine.delete_server(server_id, True)
         self.assertTrue(result["cleaned"], result)
