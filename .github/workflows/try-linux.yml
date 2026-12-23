@@ -18,23 +18,30 @@ jobs:
             ~/.cargo/registry
             app/target
           key: ui-ubuntu-22.04-${{ hashFiles('app/**/Cargo.lock') }}
-      - run: cargo build --locked
+      - run: |
+          cargo add env_logger
+          sed -i 's/^fn main() {$/fn main() {\n    env_logger::init();/' src/main.rs
+          cargo build
         working-directory: app
       - run: |
+          sudo apt-get install -yq openbox xfwm4 picom
+          mkdir shots
           cat > try.sh <<'S'
-          export TMUX_IMAGE_PASTE_HOME=/tmp/home TMUX_IMAGE_PASTE_ENGINE=/bin/false
-          vulkaninfo --summary | tail -20
-          app/target/debug/tmux-image-paste & 
-          sleep 8
-          xwininfo -root -tree
-          import -window root screenshot.png
-          identify -format '%k colors\n' screenshot.png
-          jobs -l
-          app/target/debug/tmux-image-paste --quit; echo "quit $?"
+          name=$1; shift
+          export TMUX_IMAGE_PASTE_HOME=/tmp/home-$name TMUX_IMAGE_PASTE_ENGINE=/bin/false RUST_LOG=info,wgpu_hal=warn,naga=warn
+          for command; do $command > /dev/null 2>&1 & sleep 2; done
+          app/target/debug/tmux-image-paste > shots/$name.log 2>&1 &
+          sleep 12
+          import -window root shots/$name.png
+          identify -format "$name: %k colors\n" shots/$name.png
+          app/target/debug/tmux-image-paste --quit
           S
-          xvfb-run -s '-screen 0 1280x800x24' dbus-run-session bash try.sh
+          run() { timeout 60 xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session bash try.sh "$@"; }
+          run bare & run openbox openbox & wait
+          run xfwm4 xfwm4 & run picom openbox 'picom --backend xrender' & wait
+          cat shots/bare.log | head -60; echo ------; head -60 shots/xfwm4.log
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: try
-          path: screenshot.png
+          path: shots
