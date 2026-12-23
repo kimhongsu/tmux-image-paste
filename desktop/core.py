@@ -8,9 +8,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 REMOTE = ".local/share/tmux-image-paste"
 LABEL = "com.panghuli.tmux-image-paste.desktop"
+# Non-interactive SSH commands skip .zshrc/.bashrc, where Nix and Homebrew usually set PATH.
+REMOTE_PATH = (
+    'export PATH="$PATH:$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin'
+    ":/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin"
+    ':/home/linuxbrew/.linuxbrew/bin:$HOME/.local/bin:/usr/local/bin"'
+)
 
 
 def base_dir():
@@ -79,13 +85,16 @@ def run(args, **kwargs):
 
 
 def remote_install_script(remote_port):
-    return f"""set -eu
+    return f"""{REMOTE_PATH}
+set -eu
 base="$HOME/{REMOTE}"
 umask 077
 mkdir -p "$base/state/home/.cache/cc-clip"
 rc="$HOME/.tmux.conf"
 xdg="${{XDG_CONFIG_HOME:-$HOME/.config}}/tmux/tmux.conf"
 if [ ! -e "$rc" ] && [ -f "$xdg" ]; then rc="$xdg"; fi
+# Oh my tmux! forbids editing its main file; customizations belong in the .local copy.
+if grep -qF 'Oh my tmux!' "$rc" 2>/dev/null; then rc="$rc.local"; fi
 mv "$base/cc-clip.new" "$base/cc-clip"
 chmod 700 "$base/cc-clip" "$base/tmux-image-paste"
 printf '%s\\n' {remote_port} > "$base/port"
@@ -94,7 +103,14 @@ line='source-file ~/.local/share/tmux-image-paste/tmux.conf'
 touch "$rc"
 if ! grep -Fqx "$line" "$rc"; then
     cp -p "$rc" "$base/tmux.conf.before"
-    printf '\\n%s\\n' "$line" >> "$rc"
+    if head -n 1 "$rc" | grep -q '^# : <<'; then
+        # The end of this file is also run as a shell script, so insert after its first line.
+        {{ head -n 1 "$rc"; printf '%s\\n' "$line"; tail -n +2 "$rc"; }} > "$base/tmux.conf.new"
+        cat "$base/tmux.conf.new" > "$rc"
+        rm "$base/tmux.conf.new"
+    else
+        printf '\\n%s\\n' "$line" >> "$rc"
+    fi
 fi
 if tmux list-sessions >/dev/null 2>&1; then tmux source-file "$base/tmux.conf"; fi
 """
@@ -103,10 +119,14 @@ if tmux list-sessions >/dev/null 2>&1; then tmux source-file "$base/tmux.conf"; 
 def install_remote(config, progress):
     progress("SSH 서버에 연결하는 중…")
     args = ssh_args(config)
-    target = run([*args, config["host"], "uname -s; uname -m; command -v tmux"]).splitlines()
+    target = run(
+        [*args, config["host"], f"{REMOTE_PATH}; uname -s; uname -m; command -v tmux"]
+    ).splitlines()
     if len(target) != 3 or target[0] != "Linux" or target[1] not in ("x86_64", "aarch64", "arm64"):
         raise RuntimeError("원격 서버는 tmux가 설치된 Linux x86_64/arm64여야 합니다.")
-    binding = run([*args, config["host"], "tmux list-keys -T root F12 2>/dev/null || true"])
+    binding = run(
+        [*args, config["host"], f"{REMOTE_PATH}; tmux list-keys -T root F12 2>/dev/null || true"]
+    )
     if binding and f"{REMOTE}/tmux-image-paste" not in binding:
         raise RuntimeError(
             "원격 tmux의 F12에 이미 다른 기능이 지정되어 있어 설치를 중단했습니다. 기존 설정은 바꾸지 않았습니다."
