@@ -1,125 +1,106 @@
-<!-- studio-header:start -->
-<div align="center">
+# tmux Image Paste (한국어판)
 
-<a href="https://github.com/panghuli-studio"><img src="https://avatars.githubusercontent.com/u/314172019?v=4" alt="tmux Image Paste" width="88" height="88"></a>
+**PC에서 복사한 이미지를 SSH로 접속한 원격 tmux의 Claude Code, Codex 등에 바로 붙여넣는 프로그램입니다.**
 
-# tmux Image Paste
+[panghuli-studio/tmux-image-paste](https://github.com/panghuli-studio/tmux-image-paste)를 fork해 다음을 바꿨습니다.
 
-**复制本机图片，直接粘贴到 SSH 远端 tmux 中的 Codex、Claude Code 等终端工具。**
+- Windows에서 원격 설치가 실패하던 줄바꿈(CRLF) 문제 수정
+- Windows 설정에서 앱을 제거할 수 없던 문제 수정
+- 화면과 메시지, 이 문서를 한국어로 변경
 
-<a href="https://github.com/panghuli-studio/tmux-image-paste/releases/latest">下载</a> · <a href="#安装与使用">安装与使用</a> · <a href="#原理">原理</a> · <a href="#开发与发行">开发与发行</a> · <a href="#支持项目">支持项目</a>
+원본의 Release에는 위 수정이 없습니다. Windows에서는 이 repo를 직접 build해서 쓰세요.
 
-<a href="https://github.com/panghuli-studio/tmux-image-paste/releases/latest"><img src="https://img.shields.io/github/v/release/panghuli-studio/tmux-image-paste?style=flat-square" alt="GitHub Release"></a>
-<a href="LICENSE"><img src="https://img.shields.io/github/license/panghuli-studio/tmux-image-paste?style=flat-square" alt="MIT License"></a>
+| PC | 이미지 붙여넣기 |
+| --- | --- |
+| Windows 10/11 x64 | `Ctrl+V` 또는 `Ctrl+Shift+V` |
+| macOS 13+ | `⌘V` |
+| Ubuntu 22.04+ x64 | X11: `Ctrl+Shift+V`, Wayland: tmux prefix 키 다음 `v` |
 
-</div>
-<!-- studio-header:end -->
+모든 환경에서 tmux 안의 `F12`로도 붙여넣을 수 있습니다. 이미지는 입력창에 경로로 들어갈 뿐, AI에게 자동으로 전송되지 않습니다.
 
-把剪贴板中的图片粘贴到 SSH 远端的 tmux，交给 Codex、Claude Code 等终端工具。提供 macOS、Windows 和 Linux 桌面安装包，内置运行环境，不需要自己编译，也不需要安装 Python、Go 或 Xcode。
+## 준비
 
-**[下载安装包 → GitHub Releases](https://github.com/panghuli-studio/tmux-image-paste/releases)**
+- **SSH key 로그인:** 이 앱은 비밀번호를 묻거나 저장하지 않습니다. 아래 명령이 비밀번호 없이 성공해야 합니다.
 
-| 客户端 | 下载文件 | 图片粘贴 |
-| --- | --- | --- |
-| macOS 13+，Apple 芯片 | [macos-arm64.dmg](https://github.com/panghuli-studio/tmux-image-paste/releases/download/v0.1.1/tmux-image-paste-0.1.1-macos-arm64.dmg) | `⌘V` |
-| macOS 13+，Intel | [macos-amd64.dmg](https://github.com/panghuli-studio/tmux-image-paste/releases/download/v0.1.1/tmux-image-paste-0.1.1-macos-amd64.dmg) | `⌘V` |
-| Windows 10/11，x64 | [windows-amd64-setup.exe](https://github.com/panghuli-studio/tmux-image-paste/releases/download/v0.1.1/tmux-image-paste-0.1.1-windows-amd64-setup.exe) | `Ctrl+V` 或 `Ctrl+Shift+V` |
-| Ubuntu 22.04+，x64 | [linux-amd64.deb](https://github.com/panghuli-studio/tmux-image-paste/releases/download/v0.1.1/tmux-image-paste-0.1.1-linux-amd64.deb) | X11：`Ctrl+Shift+V`；Wayland：tmux 前缀键后按 `v` |
+  ```powershell
+  ssh -o BatchMode=yes user@example.com "tmux -V"
+  ```
 
-所有平台也可以在 tmux 中直接按 `F12`。普通文字的粘贴方式保持原样，图片不会自动发送给代理。Linux Wayland 不拦截全局粘贴快捷键；它仍能通过 tmux 内的按键读取图片。
+- **원격 서버:** Linux x86_64/arm64, Bash, tmux가 필요합니다. 관리자 권한은 필요 없습니다.
+- **Windows:** 시스템 OpenSSH 클라이언트가 필요합니다.
 
-## 安装与使用
+## 설치와 사용
 
-1. 下载对应安装包。Mac 打开 `.dmg`，将应用拖入“应用程序”，Windows 运行安装器，Ubuntu 用软件安装器打开 `.deb`。便携压缩包需要解压后保留整个文件夹。
-2. 打开 **tmux Image Paste**，填写 SSH 别名（如 `my-vps`）或 `user@example.com`，点击“连接并安装”。SSH 端口留空时沿用现有 SSH 配置。
-3. Mac 首次使用时，点击“打开权限设置”，在系统列表中允许 **tmux Image Paste Keys**。系统版本不同，页面可能名为“辅助功能”或“设备控制和数据访问”。关闭设置窗口后后台服务仍会运行，登录时自动启动。
-4. 复制图片，切到已配置主机上的 tmux 窗格，使用上表快捷键。截图到 Mac 剪贴板可按 `⌃⌘⇧4`。
+1. 설치 파일을 실행하고 **tmux Image Paste**를 엽니다. Windows 설치 파일은 서명되지 않아 경고가 나올 수 있습니다.
+2. SSH 서버에 alias(예: `my-vps`)나 `user@example.com`을 입력하고 **연결 및 설치**를 누릅니다. SSH 포트를 비워 두면 SSH 설정을 따릅니다.
+3. Mac에서는 처음에 **권한 설정 열기**를 눌러 **tmux Image Paste Keys**를 허용합니다.
+4. 이미지를 복사하고, 설정한 서버의 tmux 창에서 위 단축키를 누릅니다.
 
-使用现有 OpenSSH 密钥或 SSH 代理登录，不保存服务器密码。请先确保同一账号的普通 SSH 连接可用；首次主机密钥信任、密钥口令或账号授权仍需本人完成。Windows 需要启用系统 OpenSSH 客户端。
+설정 창을 닫아도 백그라운드 서비스는 계속 실행되고, 로그인할 때 자동으로 시작됩니다.
 
-远端需要 Linux x86_64/arm64、Bash 和 tmux，不需要 Python、图形桌面或编译工具。安装器自动选择并上传相应架构的程序，不需要管理员权限。普通 shell 只收到图片路径；识图能力由 Codex、Claude Code 等工具提供。
+## 보안: 알고 써야 할 점
 
-## 连接范围与权限
+- 터널은 양쪽 모두 `127.0.0.1:18339`에서만 열리고 SSH로 암호화됩니다. 외부 이미지 서버를 쓰지 않습니다.
+- **앱이 실행되는 동안 원격 계정은 PC 클립보드의 이미지와 텍스트를 읽고, 텍스트를 쓸 수 있습니다.** 신뢰하는 서버에만 연결하세요. 원격 서버의 root 관리자도 token을 읽을 수 있습니다.
+- 접근 token은 원격의 `~/.local/share/tmux-image-paste/` 아래에 본인만 읽을 수 있게 저장됩니다.
+- 이미지는 한 장에 20 MiB까지이며, 원격의 `$XDG_RUNTIME_DIR/claude-images` 또는 `/tmp/claude-images-<uid>`에 저장됩니다. 자동으로 지우지 않습니다.
 
-当前一台客户端配置一个 SSH 目标，按远端账号安装。快捷键助手识别前台终端和图片剪贴板，不识别标签页属于哪个 SSH 主机；请在已配置主机的 tmux 中使用图片粘贴。多客户端共用同一远端账号的独立路由尚未实现。
+## 제한 사항
 
-通道默认在两端 `127.0.0.1:18339` 监听，通过 SSH 反向转发，不使用公共图床。界面中可以调整本地与远端通道端口；它们与 SSH 登录端口是不同设置。旧版本已占用端口时，请先停用旧版或换端口。
+- PC 한 대에서 SSH 서버 하나만 설정할 수 있습니다.
+- 단축키는 활성 창이 터미널인지만 확인하고, 어느 서버의 탭인지는 구분하지 않습니다. 로컬 터미널 탭에서도 이미지가 복사된 상태라면 `Ctrl+V`가 `F12`로 바뀝니다.
+- Excel 셀처럼 텍스트와 이미지가 함께 복사된 내용은 이미지로 처리됩니다.
+- 관리자 권한으로 실행한 Windows 터미널에서는 단축키가 동작하지 않습니다.
+- 원격 tmux의 `F12`에 이미 다른 기능이 있으면 설치를 중단합니다.
 
-剪贴板按图片粘贴请求读取，不持续同步历史。配置的远端账号持有访问凭据，能在通道开启时请求本机剪贴板数据，因此只连接自己信任的主机。单张图片默认上限为 20 MiB，上传文件保留在远端用户运行目录或临时目录，不自动清理。
+## 중지, 로그, 제거
 
-远端新增 `~/.local/share/tmux-image-paste/`，并在当前默认 tmux 配置添加一行加载配置，原配置先备份。保留其他设置；F12 已有自定义绑定时拒绝覆盖。独立 tmux socket 可手动加载其中的 `tmux.conf`。
+설정 창의 **중지**는 백그라운드 서비스와 자동 실행을 끕니다. 앱을 제거하기 전에 먼저 누르세요.
 
-终端识别规则已包含 Warp、Terminal.app、iTerm2、Ghostty、Alacritty、kitty、WezTerm，以及 Windows Terminal、Tabby、Hyper 等。适配列表不代表每个组合都已人工实测；已验证范围见下文。Windows 使用普通权限的终端，管理员终端受系统输入权限隔离限制。
+- Windows 설정과 로그: `%LOCALAPPDATA%\tmux-image-paste\`
+- Mac/Linux 설정과 로그: `~/.local/share/tmux-image-paste/`
+- 로그 파일: `background.log`
 
-## 停用、日志和卸载
+원격 서버에서는 직접 지웁니다. tmux 설정 파일(`~/.tmux.conf` 또는 `~/.config/tmux/tmux.conf`)에서 아래 줄을 삭제하고 폴더를 지우세요.
 
-设置窗口的“停用”会关闭后台服务和登录启动，保留图片及配置。删除或卸载应用前请先停用。
+```bash
+# tmux 설정에서 삭제할 줄: source-file ~/.local/share/tmux-image-paste/tmux.conf
+tmux unbind-key -n F12
+tmux unbind-key v
+rm -r ~/.local/share/tmux-image-paste
+```
 
-- Mac / Linux：运行配置和日志位于 `~/.local/share/tmux-image-paste/`；Linux 尊重 `XDG_DATA_HOME`。
-- Windows：位于 `%LOCALAPPDATA%\tmux-image-paste\`。
-- 日志文件为 `background.log`。SSH 断线会自动重建通道，安装阶段会验证通道已连到剪贴板服务。
+설치 전 tmux 설정은 같은 폴더의 `tmux.conf.before`에 백업되어 있으니, 필요하면 폴더를 지우기 전에 옮겨 두세요.
 
-Mac 的发行流程包含 Developer ID 签名与 Apple 公证，具体结果以 Release 说明为准。Windows 安装器目前没有 Authenticode 证书，系统可能提示未知发布者。
-
-## 原理
+## 동작 원리
 
 ```mermaid
 sequenceDiagram
-    participant Local as 本地快捷键助手
-    participant Tmux as 远端 tmux
-    participant Clip as 本地剪贴板服务
-    participant Agent as Codex / Claude Code
-    Local->>Tmux: 图片粘贴转换为 tmux 图片键
-    Tmux->>Clip: 通过 SSH 请求图片
-    Clip-->>Tmux: 图片字节
-    Tmux->>Tmux: 保存为远端 PNG
-    Tmux->>Agent: 用括号粘贴填入路径
+    participant Local as PC 단축키 도우미
+    participant Tmux as 원격 tmux
+    participant Clip as PC 클립보드 서비스
+    participant Agent as Claude Code / Codex
+    Local->>Tmux: 이미지 붙여넣기를 F12로 변환
+    Tmux->>Clip: SSH 터널로 이미지 요청
+    Clip-->>Tmux: 이미지 데이터
+    Tmux->>Tmux: 원격 파일로 저장
+    Tmux->>Agent: 파일 경로 붙여넣기
 ```
 
-图片传输复用 [cc-clip](https://github.com/ShunmeiCho/cc-clip)，Mac 图片提取复用 [pngpaste](https://github.com/jcsalterego/pngpaste)。桌面界面使用标准 Tk/ttk 控件，PyInstaller 将运行环境一起打包。Windows 使用系统键盘接口，Linux X11 使用 python-xlib；不修改代理程序，不需要 Xvfb 或替换远端 xclip。
+이미지 전송에는 [cc-clip](https://github.com/ShunmeiCho/cc-clip), Mac 이미지 추출에는 [pngpaste](https://github.com/jcsalterego/pngpaste)를 씁니다. 두 소스는 `scripts/build.py`에 특정 commit으로 고정되어 있습니다.
 
-## 开发与发行
+## Build
 
-以下命令仅面向开发者。使用者直接下载 Release。
+Python 3.10–3.14(Tk 포함), Go 1.25.13+, Git, Poetry 2.5.2가 필요합니다. Windows는 NSIS, Mac은 Xcode 명령줄 도구, Linux `.deb`는 `dpkg-deb`도 필요합니다.
 
 ```bash
 poetry sync --with dev,package
+poetry run python -m unittest discover -s tests -v
 poetry run python scripts/package.py
 ```
 
-开发依赖由 Poetry 2.5.2 和 `poetry.lock` 管理；运行 `poetry check --lock` 检查锁文件，`poetry run python -m unittest discover -s tests -v` 运行测试。
+결과물은 `dist/release/`에 생깁니다. Windows에서는 테스트에 `-p test_desktop.py`를 붙이세요. `test_manage.py`는 Windows를 지원하지 않습니다.
 
-构建机需要 Python 3.10–3.14（含 Tk）、Go 1.25.13+ 和 Git；Mac 还需要 Xcode 命令行工具，Windows 需要 NSIS，Linux `.deb` 使用 `dpkg-deb`。依赖源码固定到已验证提交。`Package` 工作流在各系统原生环境中构建和检查，安装包输出到 `dist/release/`。
+## License
 
-Mac 在本机使用自己的证书和公证钥匙串配置签名，不把私钥传给 GitHub。构建生成的 ZIP 仅用于传递待签名应用；最终 Release 的两个 Mac 架构均只发布签名、公证后的 DMG，不发布 Mac ZIP：
-
-```bash
-poetry run python scripts/sign_macos.py dist/release/tmux-image-paste-0.1.1-macos-arm64.zip \
-  --identity 'Developer ID Application: YOUR NAME (TEAMID)' \
-  --keychain-profile YOUR_NOTARY_PROFILE
-```
-
-## 验证与边界
-
-- 原始 Mac → Warp → SSH → tmux → 代理链路已实际出现图片附件；远端图片 SHA-256 与本地一致。
-- 源码有配置、端口、SSH 参数、tmux 窗格与普通文字粘贴的回归测试。
-- 冻结程序会自检内置组件；Mac 检查 F12 按键事件，Windows 检查系统监听能否注册。
-- Linux 在 Xvfb 虚拟 X11 桌面中检查图片粘贴与文字透传；这不等同于实体 Linux 桌面和 Wayland 的完整人工验收。
-- 目前没有完成 Windows 实体桌面、每种终端和所有系统版本的人工验收。远端 arm64 程序完成交叉构建，尚无实际 arm64 VPS 端到端验证。
-
-公证上传后若连接中断，可在同一签名命令末尾加 `--resume`，继续已保存的提交编号，避免重复上传。
-
-项目源码为 MIT；打包依赖及其许可证见 [THIRD_PARTY.md](THIRD_PARTY.md)。
-
-## 支持项目
-
-<!-- studio-support:start -->
-<div align="center">
-
-<a href="https://github.com/sponsors/panghuli-studio"><img src="https://img.shields.io/badge/GitHub-Sponsors-30363d?style=for-the-badge&amp;logo=githubsponsors&amp;logoColor=EA4AAA" alt="GitHub Sponsors" height="28"></a>
-<a href="https://paypal.me/phenix3443"><img src="https://img.shields.io/badge/PayPal-00457C?style=for-the-badge&amp;logo=paypal&amp;logoColor=white" alt="PayPal" height="28"></a>
-<a href="https://panghuli-studio.github.io/.github/sponsor/?open=wechat"><img src="https://img.shields.io/badge/WeChat-07C160?style=for-the-badge&amp;logo=wechat&amp;logoColor=white" alt="WeChat Pay" height="28"></a>
-<a href="https://panghuli-studio.github.io/.github/sponsor/?open=alipay"><img src="https://img.shields.io/badge/Alipay-1677FF?style=for-the-badge&amp;logo=alipay&amp;logoColor=white" alt="Alipay" height="28"></a>
-
-</div>
-<!-- studio-support:end -->
+MIT입니다. 포함된 구성 요소는 [THIRD_PARTY.md](THIRD_PARTY.md)(중국어)를 보세요. 원저작자를 후원하려면 [GitHub Sponsors](https://github.com/sponsors/panghuli-studio)를 이용하세요.
