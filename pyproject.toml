@@ -11,6 +11,7 @@ dependencies = []
 package-mode = false
 
 [tool.poetry.group.dev.dependencies]
+cryptography = "51.0.1"
 ruff = "0.17.6"
 
 [tool.poetry.group.package.dependencies]
