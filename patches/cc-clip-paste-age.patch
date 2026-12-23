@@ -1,0 +1,230 @@
+diff --git a/cmd/cc-clip/main.go b/cmd/cc-clip/main.go
+index 916f357..73e250c 100644
+--- a/cmd/cc-clip/main.go
++++ b/cmd/cc-clip/main.go
+@@ -39,6 +39,8 @@ func main() {
+ 		cmdServe()
+ 	case "paste":
+ 		cmdPaste()
++	case "paste-age":
++		cmdPasteAge()
+ 	case "send":
+ 		cmdSend()
+ 	case "hotkey":
+@@ -222,6 +224,9 @@ On the remote host (copy, notify and paste need the tunnel of an open ssh sessio
+   paste              Save the local clipboard image to a remote file and print its path
+     --out-dir        Output directory (env: CC_CLIP_OUT_DIR)
+     --port           Tunnel port (default: 18339)
++  paste-age          Print the milliseconds since the last paste key press on the
++                     local machine, or "none"
++    --port           Tunnel port (default: 18339)
+ 
+ Internal (run by cc-clip itself; you do not need these):
+   install            Install the xclip/wl-paste shim (connect runs it on the remote)
+@@ -322,7 +327,8 @@ func cmdPaste() {
+ 
+ 	client := tunnel.NewClient(baseURL, tok, fetchTimeout)
+ 
+-	info, err := client.ClipboardType()
++	// A long image timeout must not make a dead tunnel stall this small request.
++	info, err := tunnel.NewClient(baseURL, tok, min(fetchTimeout, 5*time.Second)).ClipboardType()
+ 	if err != nil {
+ 		fmt.Fprintf(os.Stderr, "cc-clip: %v\n", err)
+ 		os.Exit(classifyError(err))
+diff --git a/cmd/cc-clip/paste_age.go b/cmd/cc-clip/paste_age.go
+new file mode 100644
+index 0000000..f608bdc
+--- /dev/null
++++ b/cmd/cc-clip/paste_age.go
+@@ -0,0 +1,36 @@
++package main
++
++import (
++	"fmt"
++	"os"
++	"time"
++
++	"github.com/shunmei/cc-clip/internal/exitcode"
++	"github.com/shunmei/cc-clip/internal/token"
++	"github.com/shunmei/cc-clip/internal/tunnel"
++)
++
++// cmdPasteAge prints the milliseconds since the last paste key press, or "none".
++func cmdPasteAge() {
++	tok, err := token.ReadTokenFile()
++	if err != nil {
++		fmt.Fprintf(os.Stderr, "cc-clip: cannot read token: %v\n", err)
++		os.Exit(exitcode.TokenInvalid)
++	}
++	addr := fmt.Sprintf("127.0.0.1:%d", getPort())
++	if err := tunnel.Probe(addr, envDuration("CC_CLIP_PROBE_TIMEOUT_MS", 500*time.Millisecond)); err != nil {
++		fmt.Fprintf(os.Stderr, "cc-clip: tunnel unreachable: %v\n", err)
++		os.Exit(exitcode.TunnelUnreachable)
++	}
++	client := tunnel.NewClient("http://"+addr, tok, envDuration("CC_CLIP_FETCH_TIMEOUT_MS", 1500*time.Millisecond))
++	age, err := client.PasteAge()
++	if err != nil {
++		fmt.Fprintf(os.Stderr, "cc-clip: %v\n", err)
++		os.Exit(classifyError(err))
++	}
++	if age == nil {
++		fmt.Println("none")
++		return
++	}
++	fmt.Println(*age)
++}
+diff --git a/internal/daemon/paste_age.go b/internal/daemon/paste_age.go
+new file mode 100644
+index 0000000..70743a4
+--- /dev/null
++++ b/internal/daemon/paste_age.go
+@@ -0,0 +1,38 @@
++package daemon
++
++import (
++	"encoding/json"
++	"net/http"
++	"os"
++	"time"
++)
++
++// pasteStampEnv names the file whose mtime is the last paste key press.
++const pasteStampEnv = "CC_CLIP_PASTE_STAMP"
++
++// Tolerates coarse file timestamps; anything further ahead means the clock moved.
++const pasteStampSkew = time.Second
++
++// pasteAge returns nil when no usable press is recorded.
++func pasteAge(stamp string, now time.Time) *int64 {
++	if stamp == "" {
++		return nil
++	}
++	info, err := os.Stat(stamp)
++	if err != nil {
++		return nil
++	}
++	age := now.Sub(info.ModTime())
++	if age < -pasteStampSkew {
++		return nil
++	}
++	ms := max(age.Milliseconds(), 0)
++	return &ms
++}
++
++func (s *Server) handlePasteRecent(w http.ResponseWriter, r *http.Request) {
++	w.Header().Set("Content-Type", "application/json")
++	_ = json.NewEncoder(w).Encode(struct {
++		AgeMS *int64 `json:"age_ms"`
++	}{pasteAge(os.Getenv(pasteStampEnv), time.Now())})
++}
+diff --git a/internal/daemon/paste_age_test.go b/internal/daemon/paste_age_test.go
+new file mode 100644
+index 0000000..3de9834
+--- /dev/null
++++ b/internal/daemon/paste_age_test.go
+@@ -0,0 +1,56 @@
++package daemon
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++)
++
++func TestPasteAge(t *testing.T) {
++	stamp := filepath.Join(t.TempDir(), "last-paste")
++	now := time.Now().Truncate(time.Second)
++	if pasteAge("", now) != nil || pasteAge(stamp, now) != nil {
++		t.Fatal("a missing stamp must have no age")
++	}
++	if err := os.WriteFile(stamp, nil, 0600); err != nil {
++		t.Fatal(err)
++	}
++	for _, tc := range []struct {
++		offset time.Duration
++		want   int64
++	}{{-120 * time.Millisecond, 120}, {-time.Hour, 3600000}, {500 * time.Millisecond, 0}, {time.Minute, -1}} {
++		at := now.Add(tc.offset)
++		if err := os.Chtimes(stamp, at, at); err != nil {
++			t.Fatal(err)
++		}
++		got := int64(-1)
++		if age := pasteAge(stamp, now); age != nil {
++			got = *age
++		}
++		if got != tc.want {
++			t.Errorf("offset %v: age = %d, want %d", tc.offset, got, tc.want)
++		}
++	}
++}
++
++func TestPasteRecentRequiresToken(t *testing.T) {
++	t.Setenv(pasteStampEnv, "")
++	srv, tok := newTestServer(&mockClipboard{})
++	for candidate, want := range map[string]int{"wrong": http.StatusUnauthorized, tok: http.StatusOK} {
++		req := httptest.NewRequest("GET", "/paste/recent", nil)
++		req.Header.Set("Authorization", "Bearer "+candidate)
++		req.Header.Set("User-Agent", "cc-clip")
++		w := httptest.NewRecorder()
++		srv.mux.ServeHTTP(w, req)
++		if w.Code != want {
++			t.Errorf("status = %d, want %d", w.Code, want)
++		}
++		if want == http.StatusOK && strings.TrimSpace(w.Body.String()) != `{"age_ms":null}` {
++			t.Errorf("body = %q", w.Body.String())
++		}
++	}
++}
+diff --git a/internal/daemon/server.go b/internal/daemon/server.go
+index 008e589..b153b61 100644
+--- a/internal/daemon/server.go
++++ b/internal/daemon/server.go
+@@ -102,6 +102,7 @@ func NewServer(addr string, clipboard ClipboardReader, tokens *token.Manager, se
+ 	s.mux.HandleFunc("GET /tunnel/identity", s.authMiddleware(s.handleTunnelIdentity))
+ 	s.mux.HandleFunc("GET /clipboard/type", s.authMiddleware(s.handleClipboardType))
+ 	s.mux.HandleFunc("GET /clipboard/image", s.authMiddleware(s.handleClipboardImage))
++	s.mux.HandleFunc("GET /paste/recent", s.authMiddleware(s.handlePasteRecent))
+ 	s.mux.HandleFunc("POST /notify", s.handleNotify)
+ 	s.mux.HandleFunc("POST /register-nonce", s.authMiddleware(s.handleRegisterNonce))
+ 	return s
+diff --git a/internal/tunnel/paste_age.go b/internal/tunnel/paste_age.go
+new file mode 100644
+index 0000000..8e49280
+--- /dev/null
++++ b/internal/tunnel/paste_age.go
+@@ -0,0 +1,31 @@
++package tunnel
++
++import (
++	"encoding/json"
++	"fmt"
++	"io"
++	"net/http"
++)
++
++// PasteAge returns the milliseconds since the last paste key press on the
++// daemon's machine, or nil when none is recorded.
++func (c *Client) PasteAge() (*int64, error) {
++	resp, err := c.doRequest("/paste/recent")
++	if err != nil {
++		return nil, fmt.Errorf("failed to check paste age: %w", err)
++	}
++	defer resp.Body.Close()
++	if resp.StatusCode == http.StatusUnauthorized {
++		return nil, ErrTokenInvalid
++	}
++	if resp.StatusCode != http.StatusOK {
++		return nil, fmt.Errorf("paste age check failed: %s", resp.Status)
++	}
++	var body struct {
++		AgeMS *int64 `json:"age_ms"`
++	}
++	if err := json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&body); err != nil {
++		return nil, fmt.Errorf("failed to decode paste age: %w", err)
++	}
++	return body.AgeMS, nil
++}
