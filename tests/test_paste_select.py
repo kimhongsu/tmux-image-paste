@@ -70,7 +70,9 @@ class PasteSelectTests(unittest.TestCase):
     def press(self, *extra):
         env = {
             **os.environ,
-            "PATH": os.pathsep.join([str(self.root / "bin"), str(Path(BASH).parent), os.environ["PATH"]]),
+            "PATH": os.pathsep.join(
+                [str(self.root / "bin"), str(Path(BASH).parent), os.environ["PATH"]]
+            ),
             "TMUX_IMAGE_PASTE_DIR": self.base.as_posix(),
             "TMUX_IMAGE_PASTE_PROC": self.proc.as_posix(),
             "FAKE_LOG": self.log.as_posix(),
@@ -247,13 +249,11 @@ class PasteSelectTests(unittest.TestCase):
         token = self.base / "state/home/.cache/cc-clip"
         token.mkdir(parents=True)
         self.press()
-        self.assertEqual(
-            self.calls("cc-clip"), ["cc-clip paste --port 18350 max=50 fetch=30000"]
-        )
+        self.assertEqual(self.calls("cc-clip"), ["cc-clip paste --port 18350 max=50 fetch=30000"])
 
     def test_tmux_passes_the_client_process(self):
         for line in (ROOT / "src/tmux.conf").read_text().splitlines():
-            self.assertTrue(line.endswith("\"#{socket_path}\" \"#{pane_id}\" F12 \"#{client_pid}\"'"))
+            self.assertTrue(line.endswith('"#{socket_path}" "#{pane_id}" F12 "#{client_pid}"\''))
 
 
 if __name__ == "__main__":

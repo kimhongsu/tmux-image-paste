@@ -231,7 +231,9 @@ class RemoteTests(unittest.TestCase):
         self.assertEqual((client / "ip").read_text(), "10.0.0.5\n")
         self.assertEqual((self.base / "clients" / B / "port").read_text(), "18340\n")
         self.assertEqual((self.base / "clients" / B / "ip").read_text(), "fe80::1\n")
-        self.assertEqual({p.name for p in client.iterdir()}, {"port", "session.token", "name", "ip"})
+        self.assertEqual(
+            {p.name for p in client.iterdir()}, {"port", "session.token", "name", "ip"}
+        )
         if os.name == "posix":
             self.assertEqual((client / "session.token").stat().st_mode & 0o777, 0o600)
 
