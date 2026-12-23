@@ -160,6 +160,13 @@ fn show_window(model: &Entity<AppModel>, cx: &mut App) {
     });
     cx.spawn(async move |cx| {
         let window = window.await;
+        if let Err(error) = &window {
+            eprintln!("창을 열지 못했습니다: {error:#}");
+            // Without a tray icon nobody could notice or end this process.
+            if !tray::is_shown() {
+                std::process::exit(1);
+            }
+        }
         cx.update(|cx| {
             cx.set_global(MainWindow {
                 handle: window.ok().map(|(handle, _)| handle),

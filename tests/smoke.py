@@ -13,6 +13,18 @@ import time
 from pathlib import Path
 
 
+def screenshot(path):
+    if platform.system() == "Darwin":
+        subprocess.run(["screencapture", "-x", path], check=True)
+        return
+    subprocess.run(["xwininfo", "-root", "-tree"], check=True)
+    subprocess.run(["import", "-window", "root", path], check=True)
+    colors = subprocess.run(
+        ["identify", "-format", "%k", path], check=True, capture_output=True, text=True
+    )
+    assert int(colors.stdout) > 50, f"the window is not visible: {colors.stdout} colors"
+
+
 def main():
     program = sys.argv[1]
     with tempfile.TemporaryDirectory() as home:
@@ -28,12 +40,7 @@ def main():
             print("engine", json.loads(control.read_text())["version"], flush=True)
             time.sleep(6)
             if len(sys.argv) > 2:
-                take = (
-                    ["screencapture", "-x"]
-                    if platform.system() == "Darwin"
-                    else ["import", "-window", "root"]
-                )
-                subprocess.run([*take, sys.argv[2]], check=False)
+                screenshot(sys.argv[2])
             second = subprocess.run([program], env=env, timeout=20, check=False)
             assert second.returncode == 0, "a second launch did not hand over to the first"
             assert app.poll() is None, f"the app ended with {app.returncode}"

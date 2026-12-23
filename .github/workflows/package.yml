@@ -64,7 +64,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           scripts/linux_build_packages.sh
-          sudo apt-get install -yq xvfb xclip dbus-x11 imagemagick mesa-vulkan-drivers fonts-noto-cjk
+          sudo apt-get install -yq xvfb xclip dbus-x11 imagemagick x11-utils mesa-vulkan-drivers fonts-noto-cjk
       - run: python -m pip install poetry==2.5.2
       - run: poetry check --lock && poetry sync --with package
       - run: poetry run python scripts/package.py

@@ -1,0 +1,40 @@
+name: Try Linux
+on:
+  push:
+    branches: [mac-linux]
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: |
+          scripts/linux_build_packages.sh
+          sudo apt-get install -yq xvfb xclip dbus-x11 imagemagick x11-utils mesa-vulkan-drivers vulkan-tools fonts-noto-cjk
+      - uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+          key: ui-ubuntu-22.04-${{ hashFiles('app/**/Cargo.lock') }}
+      - run: cargo build --locked
+        working-directory: app
+      - run: |
+          cat > try.sh <<'S'
+          export TMUX_IMAGE_PASTE_HOME=/tmp/home TMUX_IMAGE_PASTE_ENGINE=/bin/false
+          vulkaninfo --summary | tail -20
+          app/target/debug/tmux-image-paste & 
+          sleep 8
+          xwininfo -root -tree
+          import -window root screenshot.png
+          identify -format '%k colors\n' screenshot.png
+          jobs -l
+          app/target/debug/tmux-image-paste --quit; echo "quit $?"
+          S
+          xvfb-run -s '-screen 0 1280x800x24' dbus-run-session bash try.sh
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: try
+          path: screenshot.png
