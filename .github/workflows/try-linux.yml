@@ -21,7 +21,7 @@ jobs:
           sudo apt-get install -yqq xvfb xserver-xorg-video-dummy xserver-xorg-core xdotool x11-apps xtrace dbus-x11 imagemagick x11-utils mesa-utils mesa-vulkan-drivers vulkan-tools fonts-noto-cjk $(find $PWD/pkg -name '*.deb') > /dev/null
           mkdir shots
           cat > try.sh <<'S'
-          n=$1; APP=$(dpkg -L tmux-image-paste | grep -E '/tmux-image-paste$' | while read f; do [ -f $f ] && [ -x $f ] && echo $f; done | head -1); echo "app: $APP"; [ -n "$APP" ] || exit 1
+          n=$1; APP=/opt/tmux-image-paste/tmux-image-paste; [ -x $APP ] || exit 1
           export TMUX_IMAGE_PASTE_HOME=/tmp/home-$n
           shot() { import -window root shots/$n-$1.png; identify -format "$n $1: %k colors\n" shots/$n-$1.png; }
           XT=$(command -v x11trace || command -v xtrace)
