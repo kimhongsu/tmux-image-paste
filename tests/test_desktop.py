@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shlex
 import socket
 import subprocess
@@ -101,6 +102,15 @@ class DesktopTests(unittest.TestCase):
         for name in ["tmux-image-paste", "tmux.conf"]:
             with self.subTest(name=name):
                 self.assertNotIn(b"\r", (source / name).read_bytes())
+
+    def test_user_messages_are_not_chinese(self):
+        root = Path(__file__).resolve().parents[1]
+        for folder in ["desktop", "scripts", "src", "packaging"]:
+            for path in sorted((root / folder).iterdir()):
+                if path.is_file():
+                    with self.subTest(path=path.name):
+                        found = re.findall("[\u4e00-\u9fff]+", path.read_text(encoding="utf-8"))
+                        self.assertEqual(found, [])
 
     def test_windows_uses_local_application_data(self):
         with (

@@ -62,19 +62,19 @@ if CommandLine.arguments.contains("--open-permissions") {
     exit(0)
 }
 if !AXIsProcessTrustedWithOptions(prompt) {
-    fputs("请点击应用的“打开权限设置”，允许 tmux Image Paste Keys\n", stderr)
+    fputs("앱에서 “권한 설정 열기”를 눌러 tmux Image Paste Keys를 허용하세요\n", stderr)
     while !AXIsProcessTrusted() { Thread.sleep(forTimeInterval: 2) }
 }
 tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap,
     options: .defaultTap, eventsOfInterest: (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue),
     callback: callback, userInfo: nil)
 guard let tap else {
-    fputs("无法建立快捷键监听，请检查辅助功能权限\n", stderr)
+    fputs("단축키 감지를 시작하지 못했습니다. 손쉬운 사용 권한을 확인하세요\n", stderr)
     exit(77)
 }
 let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
 CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
 CGEvent.tapEnable(tap: tap, enable: true)
-print("图片 ⌘V 桥接已启动；文字粘贴保持原样")
+print("이미지 ⌘V 붙여넣기를 시작했습니다. 텍스트 붙여넣기는 그대로입니다")
 fflush(stdout)
 CFRunLoopRun()

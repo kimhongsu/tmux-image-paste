@@ -137,7 +137,7 @@ def main():
             str(package),
             str(releases / (stem + ".deb")),
         )
-    print(f"安装包：{releases}")
+    print(f"설치 파일: {releases}")
 
 
 if __name__ == "__main__":

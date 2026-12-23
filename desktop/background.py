@@ -40,7 +40,9 @@ def stop_background():
     deadline = time.monotonic() + 15
     while control("status").get("running"):
         if time.monotonic() >= deadline:
-            raise RuntimeError("后台服务尚未停止，请查看日志后再试。")
+            raise RuntimeError(
+                "백그라운드 서비스가 아직 종료되지 않았습니다. 로그를 확인한 뒤 다시 시도하세요."
+            )
         time.sleep(0.2)
 
 
@@ -97,7 +99,9 @@ def main():
         token_file = base_dir() / "state/home/.cache/cc-clip/session.token"
         for _ in range(40):
             if daemon.poll() is not None:
-                raise RuntimeError("剪贴板服务启动失败，请检查端口是否已占用。")
+                raise RuntimeError(
+                    "클립보드 서비스를 시작하지 못했습니다. 포트가 사용 중인지 확인하세요."
+                )
             if token_file.exists():
                 try:
                     with urllib.request.urlopen(
@@ -108,13 +112,15 @@ def main():
                     pass
             stop.wait(0.25)
         else:
-            raise RuntimeError("剪贴板服务没有就绪。")
+            raise RuntimeError("클립보드 서비스가 준비되지 않았습니다.")
         keys = start(executable_args("--keys"))
         while not stop.is_set():
             state.update(phase="connecting", connected=False)
             children[:] = [child for child in children if child.poll() is None]
             if daemon.poll() is not None:
-                raise RuntimeError("剪贴板服务已退出，请检查日志并重新启用。")
+                raise RuntimeError(
+                    "클립보드 서비스가 종료되었습니다. 로그를 확인하고 다시 설치하세요."
+                )
             script = f'umask 077; cat > "$HOME/{REMOTE}/state/home/.cache/cc-clip/session.token"'
             tunnel = None
             try:
@@ -152,9 +158,11 @@ def main():
                 state.update(phase="ready", connected=True, error="")
                 while not stop.wait(0.5) and tunnel.poll() is None:
                     if daemon.poll() is not None:
-                        raise RuntimeError("剪贴板服务已退出。")
+                        raise RuntimeError("클립보드 서비스가 종료되었습니다.")
                     if platform.system() in ("Darwin", "Windows") and keys.poll() is not None:
-                        raise RuntimeError("快捷键监听已退出，请查看日志并检查系统权限。")
+                        raise RuntimeError(
+                            "단축키 감지가 종료되었습니다. 로그와 시스템 권한을 확인하세요."
+                        )
             except (OSError, RuntimeError) as error:
                 state.update(phase="error", connected=False, error=str(error))
                 if tunnel is not None and tunnel.poll() is None:

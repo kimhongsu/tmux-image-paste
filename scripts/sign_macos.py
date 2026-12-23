@@ -38,7 +38,7 @@ def notarize(path, profile, receipt):
             raise SystemExit(result.stderr or result.stdout)
         report = json.loads(result.stdout)
         receipt.write_text(json.dumps(report))
-    print(f"Apple 公证处理中：{path.name}，{report['id']}", flush=True)
+    print(f"Apple 공증 처리 중: {path.name}, {report['id']}", flush=True)
     result = subprocess.run(
         [
             "xcrun",
@@ -59,7 +59,7 @@ def notarize(path, profile, receipt):
     if result.returncode:
         raise SystemExit(
             (result.stderr or result.stdout)
-            + "\n提交编号已保存，可用 --resume 继续，无需重复上传。"
+            + "\n제출 번호를 저장했습니다. --resume으로 다시 업로드하지 않고 이어갈 수 있습니다."
         )
     report = json.loads(result.stdout)
     receipt.write_text(json.dumps(report))
@@ -73,16 +73,16 @@ def notarize(path, profile, receipt):
             profile,
             str(receipt.with_suffix(".log.json")),
         )
-        raise SystemExit("Apple 公证未通过，请查看本地公证日志。")
+        raise SystemExit("Apple 공증에 실패했습니다. 로컬 공증 로그를 확인하세요.")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="在本机签名、公证并生成 Mac DMG")
+    parser = argparse.ArgumentParser(description="로컬에서 서명과 공증을 거쳐 Mac DMG 생성")
     parser.add_argument("archive", type=Path)
     parser.add_argument("--identity", required=True)
     parser.add_argument("--keychain-profile", required=True)
     parser.add_argument(
-        "--resume", action="store_true", help="沿用已有签名和提交编号，继续未完成的公证"
+        "--resume", action="store_true", help="기존 서명과 제출 번호로 끝나지 않은 공증 계속"
     )
     args = parser.parse_args()
     workspace = args.archive.parent / (args.archive.stem + "-signed")
@@ -159,7 +159,7 @@ def main():
     run("xcrun", "stapler", "validate", str(dmg))
     run("xcrun", "stapler", "validate", str(app))
     run("spctl", "--assess", "--type", "execute", "--verbose", str(app))
-    print(f"已生成签名和公证的安装包：{dmg}")
+    print(f"서명과 공증을 마친 설치 파일: {dmg}")
 
 
 if __name__ == "__main__":

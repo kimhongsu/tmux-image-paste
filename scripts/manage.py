@@ -24,13 +24,13 @@ def run(*args, **kwargs):
 def port(value):
     value = int(value)
     if not 1024 <= value <= 65535:
-        raise argparse.ArgumentTypeError("端口必须在 1024–65535 之间")
+        raise argparse.ArgumentTypeError("포트는 1024–65535 범위여야 합니다")
     return value
 
 
 def host_alias(value):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", value):
-        raise argparse.ArgumentTypeError("请使用 ~/.ssh/config 中的主机别名")
+        raise argparse.ArgumentTypeError("~/.ssh/config에 있는 host alias를 사용하세요")
     return value
 
 
@@ -100,7 +100,7 @@ def stop_services():
 def install(args):
     dist = ROOT / "dist"
     if not (dist / "PasteBridge.app").exists():
-        raise SystemExit("请先运行 python3 scripts/build.py")
+        raise SystemExit("먼저 python3 scripts/build.py를 실행하세요")
     target = run(
         "ssh",
         "-o",
@@ -113,7 +113,7 @@ def install(args):
         text=True,
     ).stdout.splitlines()
     if len(target) != 4 or target[0] != "Linux" or target[1] not in ["x86_64", "aarch64", "arm64"]:
-        raise SystemExit("远端需要 Linux amd64/arm64，并已安装 tmux 和 Python 3")
+        raise SystemExit("원격 서버는 tmux와 Python 3이 설치된 Linux amd64/arm64여야 합니다")
     binding = run(
         "ssh",
         args.host,
@@ -122,7 +122,9 @@ def install(args):
         text=True,
     ).stdout
     if binding and ".local/share/tmux-image-paste/tmux-image-paste" not in binding:
-        raise SystemExit("远端已有自定义 Control+V 绑定，请先处理冲突；未覆盖现有绑定")
+        raise SystemExit(
+            "원격 tmux에 이미 Control+V 설정이 있어 중단했습니다. 기존 설정은 바꾸지 않았습니다"
+        )
     arch = "amd64" if target[1] == "x86_64" else "arm64"
     config = {"host": args.host, "port": args.port, "remote_port": args.remote_port or args.port}
     run("ssh", args.host, "umask 077; mkdir -p ~/.local/share/tmux-image-paste")
@@ -148,9 +150,9 @@ def install(args):
         with path.open("wb") as file:
             plistlib.dump(service, file)
         run("launchctl", "bootstrap", f"gui/{os.getuid()}", str(path))
-    print(f"已安装到 {BASE}")
-    print("请在系统设置 → 隐私与安全性 → 辅助功能中允许 PasteBridge。")
-    print("复制图片，在远端 tmux 中按 ⌘V；普通文字粘贴保持原样。")
+    print(f"설치 위치: {BASE}")
+    print("시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 PasteBridge를 허용하세요.")
+    print("이미지를 복사하고 원격 tmux에서 ⌘V를 누르세요. 일반 텍스트 붙여넣기는 그대로입니다.")
 
 
 def uninstall():
@@ -172,7 +174,9 @@ esac
     stop_services()
     for name in ["keys", "tunnel", "clipboard"]:
         (Path.home() / f"Library/LaunchAgents/{LABEL}.{name}.plist").unlink(missing_ok=True)
-    print("已卸载后台服务和 tmux 绑定；图片、凭据及源文件保留，可自行删除。")
+    print(
+        "백그라운드 서비스와 tmux 설정을 제거했습니다. 이미지, token, 소스 파일은 남아 있으니 필요하면 직접 삭제하세요."
+    )
 
 
 def doctor():
@@ -186,24 +190,26 @@ def doctor():
             text=True,
         )
         if "state = running" not in result.stdout:
-            raise SystemExit(f"{name} 未运行，请检查 {BASE / (name + '.log')}")
-        print(f"{name}: 运行中")
+            raise SystemExit(
+                f"{name}이(가) 실행 중이 아닙니다. 로그를 확인하세요: {BASE / (name + '.log')}"
+            )
+        print(f"{name}: 실행 중")
     code = f'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:{config["remote_port"]}/health", timeout=5).read().decode())'
     run("ssh", config["host"], "python3 -c " + shlex.quote(code))
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Mac → SSH → tmux 图片粘贴")
+    parser = argparse.ArgumentParser(description="Mac → SSH → tmux 이미지 붙여넣기")
     commands = parser.add_subparsers(dest="command", required=True)
-    setup = commands.add_parser("install", help="安装到当前 Mac 与指定 Linux VPS")
-    setup.add_argument("--host", required=True, type=host_alias, help="SSH 配置中的主机别名")
-    setup.add_argument("--port", type=port, default=18339, help="本地剪贴板服务端口")
-    setup.add_argument("--remote-port", type=port, help="远端 SSH 通道端口；默认与本地相同")
-    commands.add_parser("doctor", help="检查服务与 SSH 通道")
-    commands.add_parser("uninstall", help="卸载服务和快捷键；保留上传图片")
+    setup = commands.add_parser("install", help="이 Mac과 지정한 Linux 서버에 설치")
+    setup.add_argument("--host", required=True, type=host_alias, help="SSH 설정의 host alias")
+    setup.add_argument("--port", type=port, default=18339, help="로컬 클립보드 서비스 포트")
+    setup.add_argument("--remote-port", type=port, help="원격 SSH 터널 포트(기본값은 로컬과 동일)")
+    commands.add_parser("doctor", help="서비스와 SSH 터널 확인")
+    commands.add_parser("uninstall", help="서비스와 단축키 제거(업로드한 이미지는 유지)")
     args = parser.parse_args()
     if platform.system() != "Darwin":
-        parser.error("本地助手目前支持 macOS；远端支持 Linux")
+        parser.error("이 스크립트는 로컬 macOS와 원격 Linux만 지원합니다")
     if args.command == "install":
         install(args)
     elif args.command == "doctor":

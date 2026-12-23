@@ -145,7 +145,7 @@ def windows_keys(smoke=False):
     function = callback_type(callback)
     hook = user32.SetWindowsHookExW(13, function, None, 0)
     if not hook:
-        raise OSError("Windows 快捷键监听启动失败")
+        raise OSError("Windows 단축키 감지를 시작하지 못했습니다.")
     message = wintypes.MSG()
     if smoke:
         user32.SetTimer(None, 0, 300, None)
@@ -163,7 +163,10 @@ def linux_keys():
     import os
 
     if os.environ.get("XDG_SESSION_TYPE") == "wayland" or os.environ.get("WAYLAND_DISPLAY"):
-        print("Wayland：使用 tmux 前缀键后按 v，或直接按 F12 粘贴图片。", flush=True)
+        print(
+            "Wayland: tmux prefix 키 다음 v를 누르거나 F12를 눌러 이미지를 붙여넣으세요.",
+            flush=True,
+        )
         return
     from Xlib import XK, X, display
     from Xlib.ext import xtest

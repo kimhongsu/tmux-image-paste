@@ -41,7 +41,9 @@ def executable_args(*args):
 def validate_config(config):
     host = config["host"].strip()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]*", host):
-        raise ValueError("请输入 SSH 别名或 user@example.com，不要包含空格或命令参数。")
+        raise ValueError(
+            "SSH alias 또는 user@example.com 형식으로 입력하세요. 공백이나 명령 옵션은 넣을 수 없습니다."
+        )
     result = {"host": host}
     for key, default in [("port", 18339), ("remote_port", 18339), ("ssh_port", 0)]:
         value = int(config.get(key) or default)
@@ -50,7 +52,7 @@ def validate_config(config):
         elif key == "ssh_port" and 1 <= value <= 65535:
             result[key] = value
         else:
-            raise ValueError("SSH 端口须为 1–65535，通道端口须为 1024–65535。")
+            raise ValueError("SSH 포트는 1–65535, 터널 포트는 1024–65535 범위여야 합니다.")
     return result
 
 
@@ -72,7 +74,7 @@ def run(args, **kwargs):
         data.decode("utf-8", errors="replace").strip() for data in (result.stdout, result.stderr)
     )
     if result.returncode:
-        raise RuntimeError(stderr or stdout or f"程序退出：{result.returncode}")
+        raise RuntimeError(stderr or stdout or f"프로그램 종료 코드: {result.returncode}")
     return stdout
 
 
@@ -99,15 +101,17 @@ if tmux list-sessions >/dev/null 2>&1; then tmux source-file "$base/tmux.conf"; 
 
 
 def install_remote(config, progress):
-    progress("正在连接 SSH 主机…")
+    progress("SSH 서버에 연결하는 중…")
     args = ssh_args(config)
     target = run([*args, config["host"], "uname -s; uname -m; command -v tmux"]).splitlines()
     if len(target) != 3 or target[0] != "Linux" or target[1] not in ("x86_64", "aarch64", "arm64"):
-        raise RuntimeError("远端需要 Linux x86_64/arm64，并已安装 tmux。")
+        raise RuntimeError("원격 서버는 tmux가 설치된 Linux x86_64/arm64여야 합니다.")
     binding = run([*args, config["host"], "tmux list-keys -T root F12 2>/dev/null || true"])
     if binding and f"{REMOTE}/tmux-image-paste" not in binding:
-        raise RuntimeError("远端 F12 已有自定义绑定；请先处理冲突，安装没有覆盖它。")
-    progress("正在上传远端组件…")
+        raise RuntimeError(
+            "원격 tmux의 F12에 이미 다른 기능이 지정되어 있어 설치를 중단했습니다. 기존 설정은 바꾸지 않았습니다."
+        )
+    progress("원격 구성 요소를 업로드하는 중…")
     run([*args, config["host"], f'umask 077; mkdir -p "$HOME/{REMOTE}"'])
     arch = "amd64" if target[1] == "x86_64" else "arm64"
     for source, name in [
@@ -132,7 +136,9 @@ def check_local_port(port, owned_port=None):
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", port))
     except OSError as error:
-        raise RuntimeError("本地通道端口已被占用，请更换端口或停用旧版本。") from error
+        raise RuntimeError(
+            "로컬 터널 포트가 이미 사용 중입니다. 포트를 바꾸거나 이전 버전을 중지하세요."
+        ) from error
 
 
 def health_probe_command(port):

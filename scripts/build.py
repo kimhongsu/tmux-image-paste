@@ -51,7 +51,7 @@ def main():
             env={**os.environ, **env, "CGO_ENABLED": "0"},
         )
     if platform.system() != "Darwin":
-        print("构建完成：dist/")
+        print("빌드 완료: dist/")
         return
     run(
         "clang",
@@ -100,7 +100,7 @@ def main():
         "com.panghuli.tmux-image-paste.keys",
         str(app.parent),
     )
-    print("构建完成：dist/")
+    print("빌드 완료: dist/")
 
 
 if __name__ == "__main__":

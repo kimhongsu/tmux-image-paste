@@ -24,7 +24,7 @@ def main():
             "tmux.conf",
         ]:
             if not (payload_dir() / name).is_file():
-                raise RuntimeError(f"安装包缺少组件：{name}")
+                raise RuntimeError(f"설치 패키지에 빠진 구성 요소: {name}")
         validate_config({"host": "example-vps"})
         subprocess.run(
             [str(payload_dir() / ("cc-clip" + suffix)), "--version"],
@@ -39,7 +39,7 @@ def main():
             helper = macos_helper()
             info = plistlib.loads((helper.parents[1] / "Info.plist").read_bytes())
             if info["CFBundleIdentifier"] != "com.panghuli.tmux-image-paste.keys":
-                raise RuntimeError("快捷键助手缺少稳定的权限身份")
+                raise RuntimeError("단축키 도우미의 권한 식별자가 올바르지 않습니다.")
             subprocess.run([str(helper), "--self-test"], check=True, capture_output=True)
         if platform.system() == "Windows":
             from desktop.hooks import windows_keys

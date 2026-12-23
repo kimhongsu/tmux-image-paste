@@ -22,7 +22,7 @@ def main():
         except OSError:
             time.sleep(1)
     else:
-        raise SystemExit("剪贴板服务未就绪")
+        raise SystemExit("클립보드 서비스가 준비되지 않았습니다")
     token = BASE / "state/home/.cache/cc-clip/session.token"
     with token.open("rb") as data:
         script = f'umask 077; cat > "$HOME/{REMOTE}/state/home/.cache/cc-clip/session.token"'
