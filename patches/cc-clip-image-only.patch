@@ -1,0 +1,13 @@
+diff --git a/internal/daemon/server.go b/internal/daemon/server.go
+index 0edc06d..008e589 100644
+--- a/internal/daemon/server.go
++++ b/internal/daemon/server.go
+@@ -102,8 +102,6 @@ func NewServer(addr string, clipboard ClipboardReader, tokens *token.Manager, se
+ 	s.mux.HandleFunc("GET /tunnel/identity", s.authMiddleware(s.handleTunnelIdentity))
+ 	s.mux.HandleFunc("GET /clipboard/type", s.authMiddleware(s.handleClipboardType))
+ 	s.mux.HandleFunc("GET /clipboard/image", s.authMiddleware(s.handleClipboardImage))
+-	s.mux.HandleFunc("GET /clipboard/text", s.authMiddleware(s.handleClipboardText))
+-	s.mux.HandleFunc("POST /clipboard/text", s.authMiddleware(s.handleClipboardWrite))
+ 	s.mux.HandleFunc("POST /notify", s.handleNotify)
+ 	s.mux.HandleFunc("POST /register-nonce", s.authMiddleware(s.handleRegisterNonce))
+ 	return s
