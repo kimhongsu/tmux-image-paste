@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04]
+        os: [ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -18,22 +18,27 @@ jobs:
       - run: |
           gh run download 51289711887 -R $GITHUB_REPOSITORY -n package-linux-amd64 -D pkg
           sudo apt-get update -qq
-          sudo apt-get install -yqq xvfb xserver-xorg-video-dummy xserver-xorg-core tigervnc-standalone-server dbus-x11 imagemagick x11-utils mesa-utils mesa-vulkan-drivers vulkan-tools fonts-noto-cjk $(find $PWD/pkg -name '*.deb') > /dev/null
+          sudo apt-get install -yqq xvfb xserver-xorg-video-dummy xserver-xorg-core xdotool x11-apps xtrace dbus-x11 imagemagick x11-utils mesa-utils mesa-vulkan-drivers vulkan-tools fonts-noto-cjk $(find $PWD/pkg -name '*.deb') > /dev/null
           mkdir shots
           cat > try.sh <<'S'
           n=$1
           export TMUX_IMAGE_PASTE_HOME=/tmp/home-$n
           shot() { import -window root shots/$n-$1.png; identify -format "$n $1: %k colors\n" shots/$n-$1.png; }
-          glxgears > /dev/null 2>&1 & p=$!; sleep 3; shot glxgears; kill $p
-          vkcube > /dev/null 2>&1 & p=$!; sleep 3; shot vkcube; kill $p
-          tmux-image-paste > shots/$n.log 2>&1 & sleep 8; shot app
+          if [ $n = trace ]; then x11trace -n -k -o shots/x11.txt tmux-image-paste > shots/$n.log 2>&1 &
+          else tmux-image-paste > shots/$n.log 2>&1 & fi
+          sleep 6; shot start
+          id=$(xwininfo -root -tree | grep '"tmux Image Paste"' | awk '{print $1}' | head -1)
+          xwd -id $id -out shots/$n.xwd; python3 -c "
+          d=open('shots/$n.xwd','rb').read()[-880*600*4:]
+          print('$n raw pixels', len(set(d[i:i+4] for i in range(0,len(d),4))), d[:8].hex(), d[880*300*4+800:][:8].hex())"
+          for y in 240 280 320 240 280 320; do xdotool mousemove 300 $y; sleep 0.3; done; shot hover
+          xdotool windowsize $id 900 640; sleep 2; shot resize
           tmux-image-paste --quit
           S
-          S='-screen 0 1280x800x24'
-          timeout 60 xvfb-run -a -s "$S" dbus-run-session bash try.sh xvfb || true
-          timeout 60 xvfb-run -a -s "$S -extension MIT-SHM" dbus-run-session bash try.sh noshm || true
-          Xvnc :77 -geometry 1280x800 -depth 24 -SecurityTypes None -localhost > /dev/null 2>&1 & sleep 2
-          DISPLAY=:77 timeout 60 dbus-run-session bash try.sh xvnc || true
+          run() { n=$1; shift; env "$@" timeout 50 xvfb-run -a -s '-screen 0 1280x800x24' dbus-run-session bash try.sh $n; }
+          run plain A=1 & run immediate MESA_VK_WSI_PRESENT_MODE=immediate & wait
+          run mailbox MESA_VK_WSI_PRESENT_MODE=mailbox & run trace A=1 & wait
+          gzip -f shots/*.xwd shots/x11.txt || true
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
