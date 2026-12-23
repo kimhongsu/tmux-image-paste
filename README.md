@@ -13,7 +13,7 @@
 - 같은 서버 계정에 PC 여러 대를 동시에 연결
 - 화면과 메시지, 이 문서를 한국어로 변경
 
-Windows 설치 파일은 [이 fork의 Releases](https://github.com/kimhongsu/tmux-image-paste/releases)에서 받으세요. 원본의 Release에는 위 수정이 없습니다. v0.3.0의 새 화면은 아직 Windows용만 있습니다. Mac과 Linux는 준비 중입니다.
+설치 파일은 [이 fork의 Releases](https://github.com/kimhongsu/tmux-image-paste/releases)에서 받으세요. 원본의 Release에는 위 수정이 없습니다.
 
 | PC | 이미지 붙여넣기 |
 | --- | --- |
@@ -32,13 +32,13 @@ Windows 설치 파일은 [이 fork의 Releases](https://github.com/kimhongsu/tmu
   ```
 
 - **원격 서버:** Linux x86_64/arm64, Bash, tmux가 필요합니다. 관리자 권한은 필요 없습니다.
-- **Windows:** 시스템 OpenSSH 클라이언트가 필요합니다.
+- **PC:** OpenSSH client가 필요합니다. Windows와 macOS에는 기본으로 들어 있습니다.
 
 ## 설치와 사용
 
 자세한 사용 방법과 문제 해결은 [사용 설명서](docs/manual.md)를 보세요. 설명서는 앱에도 포함되어 있습니다.
 
-1. 설치 파일을 실행하고 **tmux Image Paste**를 엽니다. Windows 설치 파일에는 코드 서명이 없어 경고가 나올 수 있습니다.
+1. 설치 파일을 실행하고 **tmux Image Paste**를 엽니다. 코드 서명이 없어 경고가 나올 수 있습니다. 여는 방법은 [설명서](docs/manual.md#설치와-업데이트)에 있습니다.
 2. **서버** 화면에서 서버를 추가합니다. 주소에는 `example.com`이나 SSH alias(예: `my-vps`)를 입력합니다. SSH 포트를 비워 두면 SSH 설정을 따릅니다.
 3. 연결되면 상태가 녹색으로 바뀝니다. 필요한 구성 요소는 서버에 자동으로 설치됩니다.
 4. 이미지를 복사하고, 서버의 tmux 창에서 위 단축키를 누릅니다.
@@ -78,7 +78,7 @@ v0.2에서 올리면 기존 서버 설정을 그대로 가져옵니다.
 
 - **종료:** tray 메뉴에서 종료합니다. 모든 연결이 끊깁니다.
 - **로그:** **로그** 화면에서 텍스트를 선택하거나 전체를 복사할 수 있습니다. token은 가려집니다.
-- **설정과 로그 파일:** `%LOCALAPPDATA%\tmux-image-paste\`
+- **설정과 로그 파일:** Windows는 `%LOCALAPPDATA%\tmux-image-paste\`, macOS와 Linux는 `~/.local/share/tmux-image-paste/`
 
 앱을 제거하기 전에 **서버** 화면에서 서버를 삭제하면 서버에 설치한 파일과 tmux 설정도 함께 정리할 수 있습니다. 다른 PC가 같은 계정을 쓰고 있으면 이 PC의 정보만 지웁니다.
 
@@ -110,7 +110,11 @@ sequenceDiagram
 
 ## Build
 
-Windows에서 Python 3.11–3.14, Go 1.25.13+, Rust(stable, MSVC), Visual Studio Build Tools(C++), Git, Poetry 2.5.2, NSIS가 필요합니다.
+Python 3.11–3.14, Go 1.25.13+, Rust(stable), Git, Poetry 2.5.2가 필요합니다. 설치 파일은 해당 OS에서만 만들 수 있습니다.
+
+- **Windows:** Visual Studio Build Tools(C++), NSIS
+- **macOS:** Xcode Command Line Tools
+- **Ubuntu, Debian:** `scripts/linux_build_packages.sh`가 설치하는 package
 
 ```bash
 poetry sync --with dev,package

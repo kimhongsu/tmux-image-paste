@@ -2,6 +2,18 @@
 
 원본은 [panghuli-studio/tmux-image-paste](https://github.com/panghuli-studio/tmux-image-paste) v0.1.1(commit `89185b0`)입니다. 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다.
 
+## v0.4.0 (준비 중)
+
+### 추가
+
+- **Mac과 Linux:** Windows와 같은 화면을 씁니다. macOS 13 이상(Apple Silicon, Intel)용 `.dmg`와 Ubuntu 22.04 이상(x64)용 `.deb`를 만듭니다.
+- **종료 단축키:** `Ctrl+Q`, macOS는 `⌘Q`.
+
+### 변경
+
+- macOS도 `⌘V`와 `F12`를 누른 시각을 기록합니다. 같은 서버 계정에 PC가 여러 대일 때 누른 PC를 더 정확하게 찾습니다.
+- macOS에서 자동 시작을 바꿔도 실행 중인 앱이 종료되지 않습니다.
+
 ## v0.3.0
 
 설정 형식과 서버의 폴더 구조가 바뀌어 minor를 올렸습니다. PC의 v0.2 설정은 자동으로 옮기고 원본을 `config.v1.json`으로 남깁니다. **같은 서버 계정을 쓰는 PC는 모두 v0.3.0 이상으로 올려야 합니다.**
