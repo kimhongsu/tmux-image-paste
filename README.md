@@ -7,9 +7,11 @@
 - Windows에서 원격 설치가 실패하던 줄바꿈(CRLF) 문제 수정
 - Windows 설정에서 앱을 제거할 수 없던 문제 수정
 - 원격 서버가 PC 클립보드의 텍스트를 읽고 쓰는 기능 제거
+- 화면을 gpui로 새로 만들고, 서버 10대 동시 연결, tray 상주, 로그 탭, 자동 업데이트 추가
+- 같은 서버 계정에 PC 여러 대를 동시에 연결
 - 화면과 메시지, 이 문서를 한국어로 변경
 
-Windows 설치 파일은 [이 fork의 Releases](https://github.com/kimhongsu/tmux-image-paste/releases)에서 받으세요. 원본의 Release에는 위 수정이 없습니다. Mac과 Linux용은 직접 build해야 합니다.
+Windows 설치 파일은 [이 fork의 Releases](https://github.com/kimhongsu/tmux-image-paste/releases)에서 받으세요. 원본의 Release에는 위 수정이 없습니다. v0.3.0의 새 화면은 아직 Windows용만 있습니다. Mac과 Linux는 준비 중입니다.
 
 | PC | 이미지 붙여넣기 |
 | --- | --- |
@@ -32,38 +34,53 @@ Windows 설치 파일은 [이 fork의 Releases](https://github.com/kimhongsu/tmu
 
 ## 설치와 사용
 
-1. 설치 파일을 실행하고 **tmux Image Paste**를 엽니다. Windows 설치 파일은 서명되지 않아 경고가 나올 수 있습니다.
-2. SSH 서버에 alias(예: `my-vps`)나 `user@example.com`을 입력하고 **연결 및 설치**를 누릅니다. SSH 포트를 비워 두면 SSH 설정을 따릅니다.
-3. Mac에서는 처음에 **권한 설정 열기**를 눌러 **tmux Image Paste Keys**를 허용합니다.
-4. 이미지를 복사하고, 설정한 서버의 tmux 창에서 위 단축키를 누릅니다.
+자세한 사용 방법과 문제 해결은 [사용 설명서](docs/manual.md)를 보세요. 설명서는 앱에도 포함되어 있습니다.
 
-설정 창을 닫아도 백그라운드 서비스는 계속 실행되고, 로그인할 때 자동으로 시작됩니다.
+1. 설치 파일을 실행하고 **tmux Image Paste**를 엽니다. Windows 설치 파일에는 코드 서명이 없어 경고가 나올 수 있습니다.
+2. **서버** 화면에서 서버를 추가합니다. 주소에는 `example.com`이나 SSH alias(예: `my-vps`)를 입력합니다. SSH 포트를 비워 두면 SSH 설정을 따릅니다.
+3. 연결되면 상태가 녹색으로 바뀝니다. 필요한 구성 요소는 서버에 자동으로 설치됩니다.
+4. 이미지를 복사하고, 서버의 tmux 창에서 위 단축키를 누릅니다.
+
+창을 닫아도 tray에서 계속 실행됩니다. tray 아이콘을 누르면 창이 다시 열립니다. **설정** 화면에서 컴퓨터를 켤 때 시작, 자동 연결, 테마, 업데이트 확인을 바꿀 수 있습니다.
+
+| 표시 | 뜻 |
+| --- | --- |
+| 녹색 | 연결됨 |
+| 주황색 | 연결 중이거나 다시 시도하는 중 |
+| 빨간색 | 오류. 화면에 원인과 해결 방법이 표시됩니다 |
+| 회색 | 꺼짐 |
+
+v0.2에서 올리면 기존 서버 설정을 그대로 가져옵니다.
 
 ## 보안: 알고 써야 할 점
 
-- 터널은 양쪽 모두 `127.0.0.1:18339`에서만 열리고 SSH로 암호화됩니다. 외부 이미지 서버를 쓰지 않습니다.
+- 터널은 양쪽 모두 `127.0.0.1`에서만 열리고 SSH로 암호화됩니다. 외부 이미지 서버를 쓰지 않습니다.
 - **앱이 실행되는 동안 원격 계정은 PC 클립보드의 이미지를 읽을 수 있습니다.** 신뢰하는 서버에만 연결하세요. 원격 서버의 root 관리자도 token을 읽을 수 있습니다.
 - 클립보드 텍스트는 원격에서 읽거나 쓸 수 없습니다. 원본에 있던 이 기능은 build할 때 `patches/`의 patch로 제거합니다. 클립보드에 있는 것이 텍스트인지 이미지인지는 알 수 있습니다.
-- 접근 token은 원격의 `~/.local/share/tmux-image-paste/` 아래에 본인만 읽을 수 있게 저장됩니다.
-- 이미지는 한 장에 20 MiB까지이며, 원격의 `$XDG_RUNTIME_DIR/claude-images` 또는 `/tmp/claude-images-<uid>`에 저장됩니다. 자동으로 지우지 않습니다.
+- 접근 token은 원격의 `~/.local/share/tmux-image-paste/` 아래에 본인만 읽을 수 있게 저장됩니다. 앱에서 서버를 삭제하면 token을 새로 만들어 그 서버의 접근을 끊습니다.
+- 처음 연결하는 서버의 host key는 fingerprint를 보여 주고, 승인한 뒤에만 등록합니다.
+- 업데이트는 Ed25519 서명, 버전, 크기, SHA-256을 모두 확인한 파일만 설치합니다.
+- 이미지는 한 장에 50 MiB까지이며, 원격의 `$XDG_RUNTIME_DIR/claude-images` 또는 `/tmp/claude-images-<uid>`에 저장됩니다. 자동으로 지우지 않습니다.
 
 ## 제한 사항
 
-- PC 한 대에서 SSH 서버 하나만 설정할 수 있습니다.
+- 서버는 10개까지 저장할 수 있습니다.
+- 같은 서버 계정을 쓰는 PC는 모두 v0.3.0 이상이어야 합니다. v0.2 앱은 v0.3.0이 설치한 서버 파일과 함께 쓸 수 없습니다.
+- PC 두 대에서 거의 동시에 붙여넣거나 누른 PC를 확인할 수 없으면, 다른 PC의 이미지가 들어가지 않도록 붙여넣지 않고 이유를 표시합니다.
 - 단축키는 활성 창이 터미널인지만 확인하고, 어느 서버의 탭인지는 구분하지 않습니다. 로컬 터미널 탭에서도 이미지가 복사된 상태라면 `Ctrl+V`가 `F12`로 바뀝니다.
 - Excel 셀처럼 텍스트와 이미지가 함께 복사된 내용은 이미지로 처리됩니다.
 - 관리자 권한으로 실행한 Windows 터미널에서는 단축키가 동작하지 않습니다.
 - 원격 tmux의 `F12`에 이미 다른 기능이 있으면 설치를 중단합니다.
 
-## 중지, 로그, 제거
+## 종료, 로그, 제거
 
-설정 창의 **중지**는 백그라운드 서비스와 자동 실행을 끕니다. 앱을 제거하기 전에 먼저 누르세요.
+- **종료:** tray 메뉴에서 종료합니다. 모든 연결이 끊깁니다.
+- **로그:** **로그** 화면에서 텍스트를 선택하거나 전체를 복사할 수 있습니다. token은 가려집니다.
+- **설정과 로그 파일:** `%LOCALAPPDATA%\tmux-image-paste\`
 
-- Windows 설정과 로그: `%LOCALAPPDATA%\tmux-image-paste\`
-- Mac/Linux 설정과 로그: `~/.local/share/tmux-image-paste/`
-- 로그 파일: `background.log`
+앱을 제거하기 전에 **서버** 화면에서 서버를 삭제하면 서버에 설치한 파일과 tmux 설정도 함께 정리할 수 있습니다. 다른 PC가 같은 계정을 쓰고 있으면 이 PC의 정보만 지웁니다.
 
-원격 서버에서는 직접 지웁니다. tmux 설정 파일(`~/.tmux.conf` 또는 `~/.config/tmux/tmux.conf`, Oh my tmux!는 뒤에 `.local`이 붙은 파일)에서 아래 줄을 삭제하고 폴더를 지우세요.
+앱을 이미 제거했다면 서버에서 직접 지웁니다. tmux 설정 파일(`~/.tmux.conf` 또는 `~/.config/tmux/tmux.conf`, Oh my tmux!는 뒤에 `.local`이 붙은 파일)에서 아래 줄을 삭제하고 폴더를 지우세요.
 
 ```bash
 # tmux 설정에서 삭제할 줄: source-file ~/.local/share/tmux-image-paste/tmux.conf
@@ -71,8 +88,6 @@ tmux unbind-key -n F12
 tmux unbind-key v
 rm -r ~/.local/share/tmux-image-paste
 ```
-
-설치 전 tmux 설정은 같은 폴더의 `tmux.conf.before`에 백업되어 있으니, 필요하면 폴더를 지우기 전에 옮겨 두세요.
 
 ## 동작 원리
 
@@ -93,7 +108,7 @@ sequenceDiagram
 
 ## Build
 
-Python 3.10–3.14(Tk 포함), Go 1.25.13+, Git, Poetry 2.5.2가 필요합니다. Windows는 NSIS, Mac은 Xcode 명령줄 도구, Linux `.deb`는 `dpkg-deb`도 필요합니다.
+Windows에서 Python 3.11–3.14, Go 1.25.13+, Rust(stable, MSVC), Visual Studio Build Tools(C++), Git, Poetry 2.5.2, NSIS가 필요합니다.
 
 ```bash
 poetry sync --with dev,package
@@ -101,8 +116,8 @@ poetry run python -m unittest discover -s tests -v
 poetry run python scripts/package.py
 ```
 
-결과물은 `dist/release/`에 생깁니다. Windows에서는 테스트에 `-p test_desktop.py`를 붙이세요. `test_manage.py`는 Windows를 지원하지 않습니다. Build한 뒤에는 `-p test_clipboard_service.py`로 텍스트 접근이 막혔는지 확인하세요.
+결과물은 `dist/release/`에 생깁니다. 화면 테스트는 `app/`에서 `cargo test`로 실행합니다. `test_manage.py`는 Windows를 지원하지 않아 실패합니다. Build한 뒤에는 `-p test_clipboard_service.py`로 텍스트 접근이 막혔는지 확인하세요.
 
 ## License
 
-MIT입니다. 포함된 구성 요소는 [THIRD_PARTY.md](THIRD_PARTY.md)(중국어)를 보세요. 원저작자를 후원하려면 [GitHub Sponsors](https://github.com/sponsors/panghuli-studio)를 이용하세요.
+MIT입니다. 포함된 구성 요소는 [THIRD_PARTY.md](THIRD_PARTY.md)를 보세요. 원저작자를 후원하려면 [GitHub Sponsors](https://github.com/sponsors/panghuli-studio)를 이용하세요.
