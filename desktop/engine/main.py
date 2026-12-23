@@ -158,6 +158,6 @@ def main(arguments):
     finally:
         path.unlink(missing_ok=True)
         engine.stop()
-        server.server_close()
+        server.close()
         lock.release()
     return 0

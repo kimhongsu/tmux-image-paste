@@ -157,3 +157,7 @@ class ApiServer(ThreadingHTTPServer):
     def __init__(self, engine, token):
         super().__init__(("127.0.0.1", 0), Handler)
         self.engine, self.token = engine, token
+
+    def close(self):
+        self.shutdown()  # Otherwise the serving thread keeps using the closed socket.
+        self.server_close()

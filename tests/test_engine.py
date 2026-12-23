@@ -686,6 +686,23 @@ class ApiTests(EngineCase):
         self.assertEqual(self.call("POST", "/quit"), (200, {}))
         self.assertTrue(self.engine.closing.wait(5))
 
+    def test_closing_ends_the_serving_thread_without_an_error(self):
+        api = ApiServer(self.engine, "secret")
+        errors = []
+        with patch("threading.excepthook", errors.append):
+            thread = threading.Thread(target=api.serve_forever, daemon=True)
+            thread.start()
+            urllib.request.urlopen(
+                urllib.request.Request(
+                    f"http://127.0.0.1:{api.server_port}/state",
+                    headers={"Authorization": "Bearer secret"},
+                )
+            ).close()
+            api.close()
+            thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(errors, [])
+
     def test_autostart_registers_the_ui(self):
         self.engine.ui_exe = r"C:\Apps\tmux Image Paste.exe"
         with patch("desktop.core.startup") as startup:
