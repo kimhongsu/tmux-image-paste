@@ -43,7 +43,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, name: macos-arm64 }
+          # Apple Silicon runners are often not available, so an Intel Mac builds for both.
+          - { os: macos-15-intel, name: macos-arm64, options: --mac-arch arm64 }
           - { os: macos-15-intel, name: macos-amd64 }
           - { os: ubuntu-22.04, name: linux-amd64 }
     runs-on: ${{ matrix.os }}
@@ -60,16 +61,18 @@ jobs:
           path: |
             ~/.cargo/registry
             app/target
-          key: package-${{ matrix.os }}-${{ hashFiles('app/Cargo.lock') }}
+          key: package-${{ matrix.name }}-${{ hashFiles('app/Cargo.lock') }}
       - if: runner.os == 'Linux'
         run: |
           scripts/linux_build_packages.sh
           sudo apt-get install -yq xvfb xclip dbus-x11 imagemagick x11-utils mesa-vulkan-drivers fonts-noto-cjk
       - run: python -m pip install poetry==2.5.2
       - run: poetry check --lock && poetry sync --with package
-      - run: poetry run python scripts/package.py
+      - if: matrix.name == 'macos-arm64'
+        run: rustup target add aarch64-apple-darwin
+      - run: poetry run python scripts/package.py ${{ matrix.options }}
       - name: Try the installed Mac app
-        if: runner.os == 'macOS'
+        if: matrix.name == 'macos-amd64'
         run: |
           hdiutil attach -nobrowse -mountpoint /tmp/image dist/release/*.dmg
           ditto "/tmp/image/tmux Image Paste.app" "/Applications/tmux Image Paste.app"
@@ -83,7 +86,8 @@ jobs:
           sudo apt-get install -yq ./dist/release/*.deb
           /opt/tmux-image-paste/engine/tmux-image-paste-engine --self-test /tmp/self-test.json
           xvfb-run -s '-screen 0 1280x800x24' dbus-run-session python tests/smoke.py /opt/tmux-image-paste/tmux-image-paste screenshot.png
-      - run: poetry run python -m unittest discover -s tests -v
+      - if: matrix.name != 'macos-arm64'
+        run: poetry run python -m unittest discover -s tests -v
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -92,3 +96,25 @@ jobs:
             dist/release/*
             screenshot.png
           retention-days: 7
+  try-apple-silicon:
+    needs: mac-and-linux
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: package-macos-arm64
+      - run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/image "$(find . -name '*.dmg')"
+          ditto "/tmp/image/tmux Image Paste.app" "/Applications/tmux Image Paste.app"
+          hdiutil detach /tmp/image
+          "/Applications/tmux Image Paste.app/Contents/Resources/engine/tmux-image-paste-engine" --self-test /tmp/self-test.json
+          python tests/smoke.py "/Applications/tmux Image Paste.app/Contents/MacOS/tmux Image Paste" screenshot.png
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: screenshot-macos-arm64
+          path: screenshot.png

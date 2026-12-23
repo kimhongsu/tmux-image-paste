@@ -20,6 +20,7 @@ NAME = "tmux Image Paste"
 ENGINE = "tmux-image-paste-engine"
 APP_ID = "kimhongsu.tmux-image-paste"
 MACOS_VERSION = "13.0"
+MAC_ARCH = None  # Set by main() on a Mac.
 # Loaded while running, so they do not show up as linked libraries.
 LINUX_DEPENDS = [
     "openssh-client",
@@ -55,10 +56,16 @@ def cargo_metadata(*args):
     return json.loads(result.stdout)
 
 
+def rust_target():
+    if MAC_ARCH:
+        return {"arm64": "aarch64", "x86_64": "x86_64"}[MAC_ARCH] + "-apple-darwin"
+    version = subprocess.run(["rustc", "-vV"], check=True, capture_output=True, text=True).stdout
+    return next(line[6:] for line in version.splitlines() if line.startswith("host: "))
+
+
 def rust_licenses():
     """License texts of every crate that ends up in the UI program."""
-    version = subprocess.run(["rustc", "-vV"], check=True, capture_output=True, text=True).stdout
-    target = next(line[6:] for line in version.splitlines() if line.startswith("host: "))
+    target = rust_target()
     metadata = cargo_metadata("--filter-platform", target)
     nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
     wanted, queue = set(), [metadata["resolve"]["root"]]
@@ -89,11 +96,33 @@ def rust_licenses():
 
 
 def build_ui():
-    run("cargo", "build", "--release", "--locked", cwd=ROOT / "app")
+    target = ["--target", rust_target()] if MAC_ARCH else []
+    run("cargo", "build", "--release", "--locked", *target, cwd=ROOT / "app")
     suffix = ".exe" if platform.system() == "Windows" else ""
     return Path(
-        cargo_metadata("--no-deps")["target_directory"], "release/tmux-image-paste" + suffix
+        cargo_metadata("--no-deps")["target_directory"],
+        *target[1:],
+        "release/tmux-image-paste" + suffix,
     )
+
+
+def check_mac_programs(app):
+    """Every program and library must run on the wanted CPU, and Apple Silicon needs signatures."""
+    checked = 0
+    for path in app.rglob("*"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        with path.open("rb") as file:
+            if file.read(4) not in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"):
+                continue
+        found = subprocess.run(
+            ["lipo", "-archs", str(path)], check=True, capture_output=True, text=True
+        ).stdout.split()
+        if MAC_ARCH not in found:
+            sys.exit(f"{path.relative_to(app)}: {MAC_ARCH}용이 아닙니다: {found}")
+        run("codesign", "--verify", "--strict", str(path))
+        checked += 1
+    print(f"{MAC_ARCH} 실행 파일과 library {checked}개를 확인했습니다")
 
 
 def windows_installer(source, version, output, name=NAME, key="TmuxImagePaste"):
@@ -167,6 +196,7 @@ def package_macos(engine, payload, version, releases, stem):
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     run("codesign", "--force", "--sign", "-", str(app))
     run("codesign", "--verify", "--deep", "--strict", str(app))
+    check_mac_programs(app)
     # For scripts/sign_macos.py, which needs an Apple certificate.
     archive = ROOT / "dist/desktop" / f"{stem}.zip"
     run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(archive))
@@ -242,12 +272,19 @@ def main():
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-build", action="store_true")
+    system = platform.system()
+    if system == "Darwin":
+        # An Intel Mac can build for Apple Silicon.
+        parser.add_argument("--mac-arch", choices=["arm64", "x86_64"], default=platform.machine())
     args = parser.parse_args()
+    global MAC_ARCH
+    MAC_ARCH = getattr(args, "mac_arch", None)
     check_versions(VERSION)
     if not args.skip_build:
-        run(sys.executable, str(ROOT / "scripts/build.py"))
-    system = platform.system()
-    arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "amd64"
+        target = ["--mac-arch", MAC_ARCH] if MAC_ARCH else []
+        run(sys.executable, str(ROOT / "scripts/build.py"), *target)
+    machine = (MAC_ARCH or platform.machine()).lower()
+    arch = "arm64" if machine in ("arm64", "aarch64") else "amd64"
     target = {"Darwin": "macos", "Windows": "windows", "Linux": "linux"}[system]
     payload = ROOT / ".build/payload"
     shutil.rmtree(payload, ignore_errors=True)
@@ -289,6 +326,8 @@ def main():
     ]
     if system == "Windows":
         command.append("--windowed")  # On a Mac this would make a second app.
+    if MAC_ARCH:
+        command.extend(["--target-arch", MAC_ARCH])
     if system == "Linux":
         command.extend(["--collect-submodules", "Xlib"])
     run(*command, str(ROOT / "desktop/main.py"))

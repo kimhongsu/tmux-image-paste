@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import os
 import platform
 import plistlib
@@ -26,6 +27,11 @@ def run(*args, **kwargs):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mac-arch", choices=["arm64", "x86_64"], default=platform.machine())
+    mac_arch = parser.parse_args().mac_arch
+    mac = platform.system() == "Darwin"
+    local = {"GOARCH": "arm64" if mac_arch == "arm64" else "amd64"} if mac else {}
     DIST.mkdir(exist_ok=True)
     SOURCES.mkdir(exist_ok=True)
     for name, (url, revision) in DEPENDENCIES.items():
@@ -41,7 +47,7 @@ def main():
             run("git", "apply", str(patch), cwd=checkout)
         (DIST / f"LICENSE.{name}").write_bytes((checkout / "LICENSE").read_bytes())
     for name, env in [
-        ("cc-clip.exe" if platform.system() == "Windows" else "cc-clip", {}),
+        ("cc-clip.exe" if platform.system() == "Windows" else "cc-clip", local),
         ("cc-clip-linux-amd64", {"GOOS": "linux", "GOARCH": "amd64"}),
         ("cc-clip-linux-arm64", {"GOOS": "linux", "GOARCH": "arm64"}),
     ]:
@@ -55,11 +61,12 @@ def main():
             cwd=SOURCES / "cc-clip",
             env={**os.environ, **env, "CGO_ENABLED": "0"},
         )
-    if platform.system() != "Darwin":
+    if not mac:
         print("빌드 완료: dist/")
         return
     run(
         "clang",
+        *["-arch", mac_arch, "-mmacosx-version-min=13.0"],
         "-Wall",
         "-Werror",
         "-O3",
@@ -91,7 +98,7 @@ def main():
         "swiftc",
         "-warnings-as-errors",
         "-target",
-        ("arm64" if platform.machine() == "arm64" else "x86_64") + "-apple-macos13.0",
+        f"{mac_arch}-apple-macos13.0",
         str(ROOT / "src/PasteBridge.swift"),
         "-o",
         str(app / "MacOS/PasteBridge"),
