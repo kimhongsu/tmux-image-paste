@@ -6,9 +6,10 @@
 
 - Windows에서 원격 설치가 실패하던 줄바꿈(CRLF) 문제 수정
 - Windows 설정에서 앱을 제거할 수 없던 문제 수정
+- 원격 서버가 PC 클립보드의 텍스트를 읽고 쓰는 기능 제거
 - 화면과 메시지, 이 문서를 한국어로 변경
 
-원본의 Release에는 위 수정이 없습니다. Windows에서는 이 repo를 직접 build해서 쓰세요.
+Windows 설치 파일은 [이 fork의 Releases](https://github.com/kimhongsu/tmux-image-paste/releases)에서 받으세요. 원본의 Release에는 위 수정이 없습니다. Mac과 Linux용은 직접 build해야 합니다.
 
 | PC | 이미지 붙여넣기 |
 | --- | --- |
@@ -41,7 +42,8 @@
 ## 보안: 알고 써야 할 점
 
 - 터널은 양쪽 모두 `127.0.0.1:18339`에서만 열리고 SSH로 암호화됩니다. 외부 이미지 서버를 쓰지 않습니다.
-- **앱이 실행되는 동안 원격 계정은 PC 클립보드의 이미지와 텍스트를 읽고, 텍스트를 쓸 수 있습니다.** 신뢰하는 서버에만 연결하세요. 원격 서버의 root 관리자도 token을 읽을 수 있습니다.
+- **앱이 실행되는 동안 원격 계정은 PC 클립보드의 이미지를 읽을 수 있습니다.** 신뢰하는 서버에만 연결하세요. 원격 서버의 root 관리자도 token을 읽을 수 있습니다.
+- 클립보드 텍스트는 원격에서 읽거나 쓸 수 없습니다. 원본에 있던 이 기능은 build할 때 `patches/`의 patch로 제거합니다. 클립보드에 있는 것이 텍스트인지 이미지인지는 알 수 있습니다.
 - 접근 token은 원격의 `~/.local/share/tmux-image-paste/` 아래에 본인만 읽을 수 있게 저장됩니다.
 - 이미지는 한 장에 20 MiB까지이며, 원격의 `$XDG_RUNTIME_DIR/claude-images` 또는 `/tmp/claude-images-<uid>`에 저장됩니다. 자동으로 지우지 않습니다.
 
@@ -99,7 +101,7 @@ poetry run python -m unittest discover -s tests -v
 poetry run python scripts/package.py
 ```
 
-결과물은 `dist/release/`에 생깁니다. Windows에서는 테스트에 `-p test_desktop.py`를 붙이세요. `test_manage.py`는 Windows를 지원하지 않습니다.
+결과물은 `dist/release/`에 생깁니다. Windows에서는 테스트에 `-p test_desktop.py`를 붙이세요. `test_manage.py`는 Windows를 지원하지 않습니다. Build한 뒤에는 `-p test_clipboard_service.py`로 텍스트 접근이 막혔는지 확인하세요.
 
 ## License
 
