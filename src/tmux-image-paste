@@ -1,24 +1,108 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -u
 socket=$1
 pane=$2
 original_key=${3:-C-v}
+client_pid=${4:-}
 base=${TMUX_IMAGE_PASTE_DIR:-$HOME/.local/share/tmux-image-paste}
+proc=${TMUX_IMAGE_PASTE_PROC:-/proc}
+recent_ms=3000
 tmux_cmd=(tmux -S "$socket")
 umask 077
-err=$(mktemp)
-trap 'rm -f "$err"' EXIT
-path=$(HOME="$base/state/home" "$base/cc-clip" paste --port "$(cat "$base/port")" 2>"$err")
-status=$?
-if [ "$status" -eq 10 ]; then
-    "${tmux_cmd[@]}" send-keys -t "$pane" "$original_key"
-    exit
+work=$(mktemp -d) || exit 1
+trap 'rm -rf "$work"' EXIT
+
+# Exits 0 because tmux covers the pane with the output of a failed run-shell.
+stop() {
+    # display-message would expand # formats and % time codes.
+    local text=${1//[#%$'\n']/ }
+    "${tmux_cmd[@]}" display-message -d 5000 -t "$pane" "$text" 2>/dev/null ||
+        "${tmux_cmd[@]}" display-message -t "$pane" "$text"  # tmux before 3.2
+    exit 0
+}
+
+client_ip() {
+    local entry ip=
+    [[ $client_pid =~ ^[0-9]+$ && -r $proc/$client_pid/environ ]] || return
+    while IFS= read -r -d '' entry; do
+        case $entry in
+            SSH_CONNECTION=*) ip=${entry#*=} ip=${ip%% *} ;;
+            # Inherited from another session, which may belong to another PC.
+            TMUX=?* | TMUX_PANE=?* | STY=?*) return ;;
+        esac
+    done 2>/dev/null <"$proc/$client_pid/environ"
+    printf '%s' "$ip"
+}
+
+clients=()
+for dir in "$base"/clients/*/; do
+    if [ -s "$dir/port" ] && [ -s "$dir/session.token" ]; then clients+=("${dir%/}"); fi
+done
+
+if [ "${#clients[@]}" -eq 0 ]; then
+    # Layout written by scripts/manage.py.
+    [ -s "$base/port" ] || stop '연결된 PC가 없습니다. PC에서 tmux Image Paste를 실행하세요.'
+    port=$(<"$base/port")
+    token_dir=$base/state/home/.cache/cc-clip
+elif [ "${#clients[@]}" -eq 1 ]; then
+    port=$(<"${clients[0]}/port")
+    token_dir=${clients[0]}
+else
+    for i in "${!clients[@]}"; do
+        CC_CLIP_TOKEN_DIR=${clients[i]} CC_CLIP_PROBE_TIMEOUT_MS=500 CC_CLIP_FETCH_TIMEOUT_MS=1500 \
+            "$base/cc-clip" paste-age --port "$(<"${clients[i]}/port")" >"$work/$i" 2>/dev/null &
+    done
+    wait
+
+    ip=$(client_ip)
+    ages=() recent=() same_ip=()
+    for i in "${!clients[@]}"; do
+        age=$(<"$work/$i")
+        [[ $age =~ ^([0-9]+|none)$ ]] || age=dead
+        ages[i]=$age
+        if [[ $age =~ ^[0-9]+$ ]] && ((age <= recent_ms)); then recent+=("$i"); fi
+        if [ -n "$ip" ] && [ "$(cat "${clients[i]}/ip" 2>/dev/null)" = "$ip" ]; then same_ip+=("$i"); fi
+    done
+
+    chosen=
+    if [ "${#recent[@]}" -eq 1 ]; then
+        chosen=${recent[0]}
+        # The terminal may belong to a PC whose key presses are unknown.
+        if [ "${#same_ip[@]}" -gt 0 ] && [[ " ${same_ip[*]} " != *" $chosen "* ]]; then
+            for i in "${same_ip[@]}"; do
+                [[ ${ages[i]} =~ ^[0-9]+$ ]] || chosen=
+            done
+        fi
+    elif [ "${#same_ip[@]}" -eq 1 ]; then
+        chosen=${same_ip[0]}
+    fi
+
+    if [ -z "$chosen" ]; then
+        if [ "${#recent[@]}" -gt 1 ]; then
+            stop '여러 PC에서 거의 동시에 키를 눌러 붙여넣지 않았습니다. 잠시 후 다시 누르세요.'
+        fi
+        stop '어느 PC에서 눌렀는지 확인할 수 없어 붙여넣지 않았습니다. PC 앱의 연결 상태를 확인하고 다시 누르세요.'
+    fi
+    if [ "${ages[chosen]}" = dead ]; then
+        stop '키를 누른 PC와의 연결이 끊겨 있습니다. PC 앱의 연결 상태를 확인하세요.'
+    fi
+    port=$(<"${clients[chosen]}/port")
+    token_dir=${clients[chosen]}
 fi
-if [ "$status" -ne 0 ]; then
-    "${tmux_cmd[@]}" display-message -t "$pane" "Image paste failed: $(cat "$err")"
-    exit "$status"
-fi
+
+path=$(CC_CLIP_TOKEN_DIR=$token_dir CC_CLIP_MAX_IMAGE_MB=50 CC_CLIP_FETCH_TIMEOUT_MS=30000 \
+    "$base/cc-clip" paste --port "$port" 2>"$work/error")
+case $? in
+    0) ;;
+    10)
+        "${tmux_cmd[@]}" send-keys -t "$pane" "$original_key"
+        exit
+        ;;
+    11) stop 'PC와의 연결이 끊겨 있습니다. PC 앱의 연결 상태를 확인하세요.' ;;
+    12) stop 'PC 인증에 실패했습니다. PC 앱에서 서버에 다시 연결하세요.' ;;
+    *) stop "이미지를 가져오지 못했습니다: $(<"$work/error")" ;;
+esac
 buffer="image-paste-${pane#%}-$$"
 "${tmux_cmd[@]}" set-buffer -b "$buffer" -- "$path"
 "${tmux_cmd[@]}" paste-buffer -p -d -b "$buffer" -t "$pane"
-"${tmux_cmd[@]}" display-message -t "$pane" 'Image uploaded; path pasted into this pane'
+"${tmux_cmd[@]}" display-message -t "$pane" '이미지를 붙여넣었습니다'
