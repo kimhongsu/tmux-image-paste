@@ -43,8 +43,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Apple Silicon runners are often not available, so an Intel Mac builds for both.
-          - { os: macos-15-intel, name: macos-arm64, options: --mac-arch arm64 }
+          # Mac runners are often not available, so one Intel Mac builds for both CPUs.
           - { os: macos-15-intel, name: macos-amd64 }
           - { os: ubuntu-22.04, name: linux-amd64 }
     runs-on: ${{ matrix.os }}
@@ -68,11 +67,9 @@ jobs:
           sudo apt-get install -yq xvfb xclip dbus-x11 imagemagick x11-utils mesa-vulkan-drivers fonts-noto-cjk
       - run: python -m pip install poetry==2.5.2
       - run: poetry check --lock && poetry sync --with package
-      - if: matrix.name == 'macos-arm64'
-        run: rustup target add aarch64-apple-darwin
-      - run: poetry run python scripts/package.py ${{ matrix.options }}
+      - run: poetry run python scripts/package.py
       - name: Try the installed Mac app
-        if: matrix.name == 'macos-amd64'
+        if: runner.os == 'macOS'
         run: |
           hdiutil attach -nobrowse -mountpoint /tmp/image dist/release/*.dmg
           ditto "/tmp/image/tmux Image Paste.app" "/Applications/tmux Image Paste.app"
@@ -86,8 +83,7 @@ jobs:
           sudo apt-get install -yq ./dist/release/*.deb
           /opt/tmux-image-paste/engine/tmux-image-paste-engine --self-test /tmp/self-test.json
           xvfb-run -s '-screen 0 1280x800x24' dbus-run-session python tests/smoke.py /opt/tmux-image-paste/tmux-image-paste screenshot.png
-      - if: matrix.name != 'macos-arm64'
-        run: poetry run python -m unittest discover -s tests -v
+      - run: poetry run python -m unittest discover -s tests -v
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -95,6 +91,17 @@ jobs:
           path: |
             dist/release/*
             screenshot.png
+          retention-days: 7
+      - name: Build for Apple Silicon
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin
+          poetry run python scripts/package.py --mac-arch arm64
+      - if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: package-macos-arm64
+          path: dist/release/*-macos-arm64.dmg
           retention-days: 7
   try-apple-silicon:
     needs: mac-and-linux
