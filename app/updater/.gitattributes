@@ -1,0 +1,2 @@
+# Signed bytes: any newline conversion would break the signature.
+tests/fixtures/* -text
