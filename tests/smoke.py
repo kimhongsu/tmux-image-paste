@@ -39,6 +39,7 @@ def main():
                 time.sleep(0.2)
             print("engine", json.loads(control.read_text())["version"], flush=True)
             time.sleep(6)
+            assert app.poll() is None, f"the app ended with {app.returncode}"
             if len(sys.argv) > 2:
                 screenshot(sys.argv[2])
             second = subprocess.run([program], env=env, timeout=20, check=False)

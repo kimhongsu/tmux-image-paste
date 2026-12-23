@@ -25,6 +25,9 @@ LINUX_DEPENDS = [
     "openssh-client",
     "xclip",
     "libvulkan1",
+    # Loaded at run time, for a PC without a GPU.
+    "libegl1",
+    "libgl1-mesa-dri",
     "libxkbcommon-x11-0",
     "libwayland-client0",
 ]

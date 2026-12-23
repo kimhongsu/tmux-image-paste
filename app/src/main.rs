@@ -180,8 +180,9 @@ fn show_window(model: &Entity<AppModel>, cx: &mut App) {
     };
     let model = model.clone();
     cx.global_mut::<MainWindow>().opening = true;
-    let window = gpui_kit::open_window(options, cx, move |window, cx| {
-        cx.new(|cx| Shell::new(model, window, cx))
+    let window = gpui_kit::open_window(options, cx, {
+        let model = model.clone();
+        move |window, cx| cx.new(|cx| Shell::new(model, window, cx))
     });
     cx.spawn(async move |cx| {
         let window = window.await;
@@ -189,7 +190,7 @@ fn show_window(model: &Entity<AppModel>, cx: &mut App) {
             eprintln!("창을 열지 못했습니다: {error:#}");
             // Without a tray icon nobody could notice or end this process.
             if !tray::is_shown() {
-                std::process::exit(1);
+                cx.update(|cx| model.update(cx, |model, cx| model.quit(cx)));
             }
         }
         cx.update(|cx| {
