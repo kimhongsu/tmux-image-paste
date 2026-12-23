@@ -1,4 +1,4 @@
-//! The tray icon: overall state as color, shape and text, plus the menu.
+//! The tray icon: the app's picture with a badge for the overall state, plus the menu.
 
 use std::sync::Arc;
 
@@ -148,7 +148,36 @@ fn icon(phase: Phase) -> Icon {
     };
     #[cfg(not(windows))]
     let size = 32;
-    Icon::from_rgba(draw(phase, size), size, size).expect("the buffer matches the size")
+    Icon::from_rgba(compose(phase, size), size, size).expect("the buffer matches the size")
+}
+
+/// The app's picture with the state badge in the lower right corner.
+fn compose(phase: Phase, size: u32) -> Vec<u8> {
+    use image::{ImageFormat, imageops};
+    let picture =
+        image::load_from_memory_with_format(include_bytes!("../assets/tray.png"), ImageFormat::Png)
+            .expect("the bundled picture is valid")
+            .into_rgba8();
+    let mut pixels = imageops::resize(&picture, size, size, imageops::FilterType::Lanczos3);
+
+    let width = size.div_ceil(2);
+    let start = size - width;
+    let badge = draw(phase, width);
+    let center = start as f32 + width as f32 / 2.0;
+    let gap = width as f32 / 2.0 + size as f32 / 32.0;
+    for (x, y, pixel) in pixels.enumerate_pixels_mut() {
+        // A clear ring keeps the badge readable on top of the picture.
+        let distance = (x as f32 + 0.5 - center).hypot(y as f32 + 0.5 - center);
+        let keep = (distance - gap + 0.5).clamp(0.0, 1.0);
+        pixel[3] = (f32::from(pixel[3]) * keep) as u8;
+        if x >= start && y >= start {
+            let at = (((y - start) * width + x - start) * 4) as usize;
+            if badge[at + 3] > pixel[3] {
+                pixel.0.copy_from_slice(&badge[at..at + 4]);
+            }
+        }
+    }
+    pixels.into_raw()
 }
 
 /// Draws the same shapes as the window's status icons. The colors have to work on both a
@@ -175,13 +204,25 @@ fn draw(phase: Phase, size: u32) -> Vec<u8> {
                 match phase {
                     Phase::Connected => body += u32::from(distance <= 6.5),
                     Phase::Connecting => {
-                        body += u32::from((4.0..=7.0).contains(&distance) && !(px < 0. && py < 0.));
+                        // The smallest badge needs a wider opening to differ from "off".
+                        let open = if size < 12 {
+                            px + py < 0.
+                        } else {
+                            px < 0. && py < 0.
+                        };
+                        body += u32::from((4.0..=7.0).contains(&distance) && !open);
                     }
                     Phase::Off => body += u32::from((4.9..=7.0).contains(&distance)),
                     Phase::Error => {
-                        let bar = px.abs() <= 1.15 && (-4.4..=1.2).contains(&py);
-                        let dot = px.hypot(py - 3.6) <= 1.35;
-                        inner += u32::from(bar || dot);
+                        let mark = if size < 12 {
+                            // Whole pixels stay sharp in the smallest badge.
+                            px.abs() <= 2.0
+                                && ((-6.0..=0.0).contains(&py) || (2.0..=4.0).contains(&py))
+                        } else {
+                            let bar = px.abs() <= 1.15 && (-4.4..=1.2).contains(&py);
+                            bar || px.hypot(py - 3.6) <= 1.35
+                        };
+                        inner += u32::from(mark);
                         body += u32::from(distance <= 7.5);
                     }
                 }
@@ -208,10 +249,12 @@ mod tests {
     #[test]
     fn icons_differ_without_color() {
         let shape = |phase| -> Vec<u8> {
-            draw(phase, 16)
+            compose(phase, 16)
                 .chunks(4)
-                // White marks count as part of the outline too.
-                .map(|pixel| if pixel[2] > 200 { 0 } else { pixel[3] })
+                .enumerate()
+                // Only the badge; its white mark counts as part of the outline too.
+                .filter(|(ix, _)| ix % 16 >= 7 && ix / 16 >= 7)
+                .map(|(_, pixel)| if pixel[2] > 200 { 0 } else { pixel[3] })
                 .collect()
         };
         let phases = [
@@ -231,6 +274,33 @@ mod tests {
                     different >= 8,
                     "{a:?} and {b:?} differ in {different} pixels"
                 );
+            }
+        }
+    }
+
+    /// `TRAY_SHEET=<folder> cargo test tray_sheet` writes the icons for a visual check.
+    #[test]
+    fn tray_sheet() {
+        for size in [16, 20, 24, 32, 64] {
+            for (name, phase) in [
+                ("connected", Phase::Connected),
+                ("connecting", Phase::Connecting),
+                ("error", Phase::Error),
+                ("off", Phase::Off),
+            ] {
+                let pixels = compose(phase, size);
+                assert_eq!(pixels.len(), (size * size * 4) as usize);
+                // The picture is still there next to the badge.
+                assert!(
+                    pixels
+                        .chunks(4)
+                        .take((size * size / 2) as usize)
+                        .any(|p| p[3] == 255)
+                );
+                if let Some(folder) = std::env::var_os("TRAY_SHEET") {
+                    let path = std::path::Path::new(&folder).join(format!("{name}-{size}.png"));
+                    image::save_buffer(path, &pixels, size, size, image::ColorType::Rgba8).unwrap();
+                }
             }
         }
     }

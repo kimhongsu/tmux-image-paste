@@ -1,3 +1,5 @@
+<img src="docs/images/icon.png" width="128" alt="사진이 꽂힌 클립보드 아이콘">
+
 # tmux Image Paste (한국어판)
 
 **PC에서 복사한 이미지를 SSH로 접속한 원격 tmux의 Claude Code, Codex 등에 바로 붙여넣는 프로그램입니다.**
