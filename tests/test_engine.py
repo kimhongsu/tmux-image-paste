@@ -20,8 +20,7 @@ from unittest.mock import patch
 from desktop.core import VERSION
 from desktop.engine import procs, ssh, worker
 from desktop.engine.api import ApiServer
-from desktop.engine.components import Keys
-from desktop.engine.components import Clock
+from desktop.engine.components import Clock, Keys
 from desktop.engine.logs import LogBook
 from desktop.engine.manager import Engine
 from desktop.engine.store import ApiError, Server, Store
@@ -92,6 +91,20 @@ class FastClock(Clock):
 
 class EngineCase(unittest.TestCase):
     def setUp(self):
+        real = worker.payload_file
+
+        def payload_file(name):
+            """A fresh checkout has no build output, and most tests only copy the files."""
+            path = real(name)
+            if not path.exists():
+                path = self.root / "payload" / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(b"not built")
+            return path
+
+        patcher = patch.object(worker, "payload_file", payload_file)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
