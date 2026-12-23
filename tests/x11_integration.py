@@ -1,5 +1,4 @@
 import hashlib
-import json
 import os
 import selectors
 import shlex
@@ -46,13 +45,15 @@ def main():
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
                 port = probe.getsockname()[1]
-            (base / "config.json").write_text(
-                json.dumps({"host": "test-vps", "port": port, "remote_port": port})
-            )
             (base / "port").write_text(str(port))
             (base / "cc-clip").symlink_to(ROOT / "dist/cc-clip")
             (base / "tmux-image-paste").symlink_to(ROOT / "src/tmux-image-paste")
-            env = {**os.environ, "XDG_DATA_HOME": str(temp / "data"), "XDG_SESSION_TYPE": "x11"}
+            env = {
+                **os.environ,
+                "TMUX_IMAGE_PASTE_HOME": str(base),
+                "TMUX_IMAGE_PASTE_PORT": str(port),
+                "XDG_SESSION_TYPE": "x11",
+            }
             env.pop("WAYLAND_DISPLAY", None)
             daemon_env = {**env, "HOME": str(base / "state/home")}
             daemon = subprocess.Popen(
