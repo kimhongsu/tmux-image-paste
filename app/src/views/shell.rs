@@ -13,7 +13,8 @@ use gpui_kit::{
 };
 
 use super::{
-    AddServer, CONTEXT, CloseWindow, GoBack, ShowLogs, ShowServers, ShowSettings, dialogs,
+    AddServer, CONTEXT, CloseWindow, GoBack, ShowLogs, ShowServers, ShowSettings, close_window,
+    dialogs,
     logs::LogsView,
     server_form::{FormClosed, ServerForm},
     servers,
@@ -384,7 +385,7 @@ impl Render for Shell {
                     this.go(Page::Servers, window, cx);
                 }
             }))
-            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .on_action(|_: &CloseWindow, window, _| close_window(window))
             .size_full()
             .items_start()
             .bg(palette.window)
@@ -397,7 +398,12 @@ impl Render for Shell {
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .child(TitleBar::new().bg(palette.window).border_b_0())
+                    .child(
+                        TitleBar::new()
+                            .bg(palette.window)
+                            .border_b_0()
+                            .on_close_window(|_, window, _| close_window(window)),
+                    )
                     .when(!banners.is_empty(), |this| {
                         this.child(
                             v_flex()

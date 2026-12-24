@@ -130,7 +130,8 @@ class PasteTests(unittest.TestCase):
 
     def test_upload_failure_reports_error_without_pasting(self):
         status, calls = self.invoke(11)
-        self.assertEqual(status, 11)
+        # tmux would show its own message for any other status.
+        self.assertEqual(status, 0)
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][2], "display-message")
 

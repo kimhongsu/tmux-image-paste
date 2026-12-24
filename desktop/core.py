@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 LABEL = "com.panghuli.tmux-image-paste.desktop"
 
 
@@ -28,7 +28,7 @@ def payload_file(name):
 def macos_helper():
     if getattr(sys, "frozen", False):
         return (
-            Path(sys.executable).parents[1]
+            Path(sys.executable).parents[2]
             / "Helpers/tmux Image Paste Keys.app/Contents/MacOS/PasteBridge"
         )
     return Path(__file__).resolve().parents[1] / "dist/PasteBridge.app/Contents/MacOS/PasteBridge"
@@ -53,27 +53,16 @@ def startup(enable, ui_exe):
     if system == "Darwin":
         import plistlib
 
+        # The file alone takes effect at the next login. Unloading the job now would end the
+        # running app, because launchd started it.
         path = startup_path()
-        if path.exists():
-            subprocess.run(
-                ["launchctl", "bootout", f"gui/{os.getuid()}", str(path)],
-                check=False,
-                capture_output=True,
-            )
-            path.unlink()
         if enable:
             path.parent.mkdir(parents=True, exist_ok=True)
-            data = {
-                "Label": LABEL,
-                "ProgramArguments": args,
-                "RunAtLoad": True,
-            }
-            path.write_bytes(plistlib.dumps(data))
-            subprocess.run(
-                ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(path)],
-                check=True,
-                capture_output=True,
+            path.write_bytes(
+                plistlib.dumps({"Label": LABEL, "ProgramArguments": args, "RunAtLoad": True})
             )
+        else:
+            path.unlink(missing_ok=True)
     elif system == "Windows":
         import winreg
 

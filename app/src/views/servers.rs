@@ -128,7 +128,10 @@ fn empty(known: bool, ready: bool, starting: bool, cx: &mut Context<Shell>) -> i
         .child(heading("아직 저장한 서버가 없습니다").pt(px(16.)))
         .child(
             muted(
-                "SSH key로 로그인하는 Linux 서버를 추가하면, 그 서버의 tmux에서 Ctrl+V로 이미지를 붙여넣을 수 있습니다.",
+                format!(
+                    "SSH key로 로그인하는 Linux 서버를 추가하면, 그 서버의 tmux에서 {}로 이미지를 붙여넣을 수 있습니다.",
+                    crate::model::PASTE_KEY
+                ),
                 cx,
             )
             .max_w(px(360.))

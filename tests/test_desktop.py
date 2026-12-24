@@ -91,6 +91,27 @@ class DesktopTests(unittest.TestCase):
             core.startup(False, "")
             self.assertEqual(values, {})
 
+    def test_mac_and_linux_autostart_only_write_a_file(self):
+        for system, name in [
+            ("Darwin", f"Library/LaunchAgents/{core.LABEL}.plist"),
+            ("Linux", ".config/autostart/tmux-image-paste.desktop"),
+        ]:
+            with (
+                self.subTest(system=system),
+                tempfile.TemporaryDirectory() as home,
+                patch("desktop.core.platform.system", return_value=system),
+                patch("desktop.core.Path.home", return_value=Path(home)),
+                # launchctl would end the app that it started.
+                patch("desktop.core.subprocess.run", side_effect=AssertionError),
+            ):
+                core.startup(True, "/opt/tip/tmux image paste")
+                text = (Path(home) / name).read_text()
+                self.assertIn("/opt/tip/tmux image paste", text)
+                self.assertIn("--tray", text)
+                core.startup(False, "")
+                self.assertFalse((Path(home) / name).exists())
+                core.startup(False, "")
+
 
 class PasteKeyTests(unittest.TestCase):
     DOWN, UP = 0x100, 0x101

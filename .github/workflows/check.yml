@@ -4,6 +4,9 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   python-and-shell:
     runs-on: ubuntu-latest
@@ -19,21 +22,49 @@ jobs:
       - run: poetry run python -m compileall -q desktop scripts tests
       - run: bash -n src/tmux-image-paste
       - run: shellcheck src/tmux-image-paste
-  windows-ui:
-    runs-on: windows-latest
+  ui:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
         working-directory: app
     steps:
       - uses: actions/checkout@v7.0.1
+      - if: runner.os == 'Linux'
+        run: ../scripts/linux_build_packages.sh
+      - &cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            app/target
+            app/updater/target
+          key: ${{ github.job }}-${{ matrix.os }}-${{ hashFiles('app/**/Cargo.lock') }}
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - run: cargo test --locked
+  updater:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
         working-directory: app/updater
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - *cache
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
   macos-helper:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v7.0.1
       - run: swiftc -warnings-as-errors src/PasteBridge.swift -o /tmp/PasteBridge

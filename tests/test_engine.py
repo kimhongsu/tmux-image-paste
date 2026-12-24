@@ -20,7 +20,7 @@ from unittest.mock import patch
 from desktop.core import VERSION
 from desktop.engine import procs, ssh, worker
 from desktop.engine.api import ApiServer
-from desktop.engine.components import Clock
+from desktop.engine.components import Clock, Keys
 from desktop.engine.logs import LogBook
 from desktop.engine.manager import Engine
 from desktop.engine.store import ApiError, Server, Store
@@ -91,6 +91,20 @@ class FastClock(Clock):
 
 class EngineCase(unittest.TestCase):
     def setUp(self):
+        real = worker.payload_file
+
+        def payload_file(name):
+            """A fresh checkout has no build output, and most tests only copy the files."""
+            path = real(name)
+            if not path.exists():
+                path = self.root / "payload" / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(b"not built")
+            return path
+
+        patcher = patch.object(worker, "payload_file", payload_file)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
@@ -521,6 +535,24 @@ class ComponentTests(EngineCase):
         self.assertIn(f"127.0.0.1:18339:127.0.0.1:{port}", self.calls("tunnel")[1]["args"])
 
 
+class PermissionTests(unittest.TestCase):
+    def test_mac_asks_for_the_permission_once(self):
+        keys = Keys(Path("unused"), None, None, lambda: 1)
+        with (
+            patch("desktop.engine.components.platform.system", return_value="Darwin"),
+            patch("desktop.engine.components.subprocess.run") as run,
+        ):
+            run.return_value.returncode = 77
+            self.assertEqual(keys.blocked()[0], "accessibility_required")
+            self.assertEqual(keys.blocked()[0], "accessibility_required")
+            run.return_value.returncode = 0
+            self.assertIsNone(keys.blocked())
+        options = [call.args[0][1] for call in run.call_args_list]
+        self.assertEqual(
+            options, ["--request-permissions", "--check-permissions", "--check-permissions"]
+        )
+
+
 class ClassifyTests(unittest.TestCase):
     def test_ssh_messages(self):
         cases = {
@@ -685,6 +717,12 @@ class ApiTests(EngineCase):
         self.assertEqual(self.call("POST", "/components/keys/restart"), (202, {}))
         self.assertEqual(self.call("POST", "/quit"), (200, {}))
         self.assertTrue(self.engine.closing.wait(5))
+
+    def test_starting_needs_no_name_lookup(self):
+        with patch("socket.getfqdn", side_effect=AssertionError):
+            api = ApiServer(self.engine, "secret")
+        api.server_close()
+        self.assertGreater(api.server_port, 0)
 
     def test_closing_ends_the_serving_thread_without_an_error(self):
         api = ApiServer(self.engine, "secret")

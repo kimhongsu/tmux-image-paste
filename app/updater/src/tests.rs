@@ -457,12 +457,7 @@ fn install_refuses_files_it_did_not_verify() {
     let file = dir.0.join("setup.exe");
     fs::write(&file, "unknown").unwrap();
     let error = install_and_relaunch(&file, &file).unwrap_err();
-    let expected = if cfg!(windows) {
-        io::ErrorKind::PermissionDenied
-    } else {
-        io::ErrorKind::Unsupported
-    };
-    assert_eq!(error.kind(), expected);
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
 }
 
 #[cfg(windows)]
@@ -556,5 +551,159 @@ fn main() {
         fs::write(&file, "changed").unwrap();
         let error = install_and_relaunch(&file, &std::env::current_exe().unwrap()).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    }
+}
+
+#[cfg(unix)]
+mod install_unix {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    fn script(path: &Path, text: &str) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, format!("#!/bin/sh\n{text}\n")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// Runs in a separate process so the caller really exits.
+    #[test]
+    #[ignore = "helper process for the tests below"]
+    fn caller() {
+        let path = |name| PathBuf::from(std::env::var_os(name).unwrap());
+        let file = path("UPDATER_TEST_FILE");
+        remember(&file, hash_file(&file).unwrap());
+        install_and_relaunch(&file, &path("UPDATER_TEST_APP")).unwrap();
+        if std::env::var_os("UPDATER_TEST_TAMPER").is_some() {
+            fs::write(&file, "changed").unwrap();
+        }
+    }
+
+    /// Returns the log once the app has been opened again.
+    fn run(file: &Path, app: &Path, log: &Path, tamper: bool, path: &str) -> String {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args(["--ignored", "--exact", "tests::install_unix::caller"])
+            .env("UPDATER_TEST_FILE", file)
+            .env("UPDATER_TEST_APP", app)
+            .env("PATH", path);
+        if tamper {
+            command.env("UPDATER_TEST_TAMPER", "1");
+        }
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let start = Instant::now();
+        loop {
+            let text = fs::read_to_string(log).unwrap_or_default();
+            if text.contains("app") || start.elapsed() > Duration::from_secs(60) {
+                return text;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn install(tamper: bool) -> String {
+        let dir = TempDir::new();
+        let log = dir.0.join("log.txt");
+        let file = dir.0.join("new version.deb");
+        fs::write(&file, "package").unwrap();
+        let app = dir.0.join("app");
+        script(&app, &format!("echo app >> '{}'", log.display()));
+        let bin = dir.0.join("bin");
+        script(&bin.join("pkexec"), "exec \"$@\"");
+        script(
+            &bin.join("apt-get"),
+            &format!(
+                "for last; do :; done; echo \"$1 $(cat \"$last\")\" >> '{}'",
+                log.display()
+            ),
+        );
+        let path = format!("{}:/usr/bin:/bin", bin.display());
+        run(&file, &app, &log, tamper, &path)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn installs_the_package_then_opens_the_app() {
+        assert_eq!(install(false), "install package\napp\n");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_package_changed_after_the_call_is_not_installed() {
+        assert_eq!(install(true), "app\n");
+    }
+
+    #[cfg(target_os = "macos")]
+    fn bundle(app: &Path, version: &str, log: &Path) {
+        script(
+            &app.join("Contents/MacOS/app"),
+            &format!("echo app {version} >> '{}'", log.display()),
+        );
+        fs::write(
+            app.join("Contents/Info.plist"),
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>app</string>
+<key>CFBundleIdentifier</key><string>test.updater.p{}</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>"#,
+                std::process::id()
+            ),
+        )
+        .unwrap();
+        let sign = Command::new("codesign").args(["-s", "-"]).arg(app).output();
+        assert!(sign.unwrap().status.success());
+    }
+
+    #[cfg(target_os = "macos")]
+    fn install(tamper: bool) -> String {
+        let dir = TempDir::new();
+        let log = dir.0.join("log.txt");
+        bundle(&dir.0.join("image/New.app"), "new", &log);
+        let file = dir.0.join("update.dmg");
+        let image = Command::new("hdiutil")
+            .args(["create", "-quiet", "-srcfolder"])
+            .arg(dir.0.join("image"))
+            .arg(&file)
+            .status();
+        assert!(image.unwrap().success());
+        let app = dir.0.join("Applications/My App.app");
+        bundle(&app, "old", &log);
+        let program = app.join("Contents/MacOS/app");
+        let text = run(
+            &file,
+            &program,
+            &log,
+            tamper,
+            "/usr/bin:/bin:/usr/sbin:/sbin",
+        );
+        let names: Vec<_> = fs::read_dir(app.parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["My App.app"], "left something behind");
+        text
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn replaces_the_app_then_opens_it() {
+        assert_eq!(install(false), "app new\n");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_image_changed_after_the_call_is_not_used() {
+        assert_eq!(install(true), "app old\n");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_program_outside_a_bundle_is_not_replaced() {
+        assert_eq!(replaceable_bundle(Path::new("/usr/local/bin/app")), None);
     }
 }

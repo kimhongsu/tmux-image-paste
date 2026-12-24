@@ -48,9 +48,8 @@ pub fn isolated_home() -> Option<PathBuf> {
 pub fn program() -> PathBuf {
     std::env::var_os("TMUX_IMAGE_PASTE_ENGINE").map_or_else(
         || {
-            std::env::current_exe()
-                .unwrap_or_default()
-                .with_file_name("engine")
+            resources(&std::env::current_exe().unwrap_or_default())
+                .join("engine")
                 .join(format!(
                     "tmux-image-paste-engine{}",
                     std::env::consts::EXE_SUFFIX
@@ -58,6 +57,17 @@ pub fn program() -> PathBuf {
         },
         PathBuf::from,
     )
+}
+
+/// Where the engine and the manual are installed: next to the program, or in the Resources
+/// folder of a Mac app.
+pub fn resources(program: &Path) -> PathBuf {
+    let folder = program.parent().unwrap_or(Path::new(""));
+    if cfg!(target_os = "macos") && folder.ends_with("Contents/MacOS") {
+        folder.with_file_name("Resources")
+    } else {
+        folder.into()
+    }
 }
 
 pub fn launch() -> Result<Child, String> {
@@ -550,6 +560,18 @@ mod tests {
                 .iter()
                 .any(|request| request.starts_with("POST /quit"))
         );
+    }
+
+    #[test]
+    fn a_mac_app_keeps_its_parts_in_resources() {
+        let program = Path::new("/Applications/A.app/Contents/MacOS/A");
+        let expected = if cfg!(target_os = "macos") {
+            "/Applications/A.app/Contents/Resources"
+        } else {
+            "/Applications/A.app/Contents/MacOS"
+        };
+        assert_eq!(resources(program), Path::new(expected));
+        assert_eq!(resources(Path::new("/opt/a/a")), Path::new("/opt/a"));
     }
 
     #[test]

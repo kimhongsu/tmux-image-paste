@@ -16,9 +16,19 @@ actions!(
         ShowLogs,
         AddServer,
         GoBack,
-        CloseWindow
+        CloseWindow,
+        QuitApp
     ]
 );
+
+/// Closes the window, or minimizes it when no tray icon could bring it back.
+pub fn close_window(window: &mut Window) {
+    if crate::tray::is_shown() {
+        window.remove_window();
+    } else {
+        window.minimize_window();
+    }
+}
 
 /// Key context of the whole window.
 pub const CONTEXT: &str = "TmuxImagePaste";
@@ -42,5 +52,6 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(shortcut!("n"), AddServer, Some(CONTEXT)),
         KeyBinding::new("escape", GoBack, Some(CONTEXT)),
         KeyBinding::new(shortcut!("w"), CloseWindow, Some(CONTEXT)),
+        KeyBinding::new(shortcut!("q"), QuitApp, None),
     ]);
 }
