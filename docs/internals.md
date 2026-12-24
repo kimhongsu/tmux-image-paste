@@ -13,7 +13,7 @@ v0.3.0 기준으로 코드를 읽고 확인한 내용입니다. 변경 이유는
 | `desktop/core.py` | 경로, 버전, 자동 실행 등록 |
 | `desktop/hooks.py` | OS별 단축키 감지(Windows hook, Linux X11) |
 | `src/tmux-image-paste`, `src/tmux.conf` | 원격에 설치되는 script와 key binding |
-| `src/PasteBridge.swift` | macOS 단축키 도우미 |
+| `src/PasteBridge.swift` | macOS 단축키 도우미. macOS를 지원하지 않아 build하지 않음 |
 | `cc-clip` (외부) | PC에서는 클립보드 서비스(`serve`), 원격에서는 이미지 수신(`paste`) |
 | `scripts/package.py`, `scripts/build.py` | 외부 소스 build와 PyInstaller/NSIS packaging. Linux는 `.deb`, Arch Linux는 makepkg로 `.pkg.tar.zst` |
 | `scripts/render_icon.py` | 앱과 tray 아이콘을 3D로 그림. numpy와 Pillow 필요 |
@@ -78,7 +78,7 @@ v0.3.0 기준으로 코드를 읽고 확인한 내용입니다. 변경 이유는
 
 - Excel 셀처럼 텍스트와 이미지가 함께 있는 클립보드는 이미지로 처리됩니다. hook이 이미지 형식의 유무만 확인하기 때문입니다.
 - 로컬 터미널 탭에서도 이미지가 복사된 상태라면 `Ctrl+V`가 `F12`로 바뀝니다. hook은 탭이 어느 서버에 연결됐는지 알 수 없습니다.
-- macOS 앱에는 Apple 인증서가 없습니다. 업데이트하면 손쉬운 사용 권한을 다시 허용해야 할 수 있습니다.
+- macOS는 지원하지 않습니다. 소스(`app/`, `desktop/`)의 macOS 분기와 `src/PasteBridge.swift`는 남아 있지만, `scripts/build.py`와 `scripts/package.py`는 macOS에서 멈추고 CI도 macOS를 검사하지 않습니다.
 - Linux에서는 창을 닫을 때 D-Bus의 `org.kde.StatusNotifierWatcher`를 확인합니다. 없으면 tray가 없는 것으로 보고 최소화합니다.
 - Linux PC에 그래픽카드가 없으면(`/dev/dri/renderD*` 없음) Vulkan 대신 OpenGL로 그립니다. Ubuntu 22.04의 소프트웨어 Vulkan driver(Mesa 23.2)는 창 전체를 검게 그립니다. `tests/smoke.py`가 창이 보이는지 확인합니다.
 - 관리자 권한 터미널에는 Windows의 권한 격리 때문에 입력을 보낼 수 없습니다.

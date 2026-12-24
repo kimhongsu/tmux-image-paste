@@ -2,7 +2,7 @@
 
 PC에서 복사한 이미지를 SSH로 접속한 서버의 tmux에 바로 붙여넣는 앱입니다. Claude Code나 Codex의 입력창에는 이미지 파일의 경로가 들어가고, `Enter`는 직접 눌러야 전송됩니다.
 
-화면은 Windows를 기준으로 설명합니다. macOS와 Linux에서 다른 점은 따로 적었습니다.
+화면은 Windows를 기준으로 설명합니다. Linux에서 다른 점은 따로 적었습니다. macOS는 지원하지 않습니다.
 
 ## 빠른 시작
 
@@ -18,7 +18,7 @@ PC에서 복사한 이미지를 SSH로 접속한 서버의 tmux에 바로 붙여
 
 | 대상 | 필요한 것 |
 | --- | --- |
-| PC | Windows 10/11(x64), macOS 13 이상, Ubuntu 22.04 이상(x64) 중 하나와 OpenSSH client |
+| PC | Windows 10/11(x64), Ubuntu 22.04 이상(x64), Arch Linux(x64) 중 하나와 OpenSSH client |
 | 서버 | Linux(x86-64 또는 ARM64), tmux, Bash |
 | 로그인 | 비밀번호가 아닌 SSH key |
 
@@ -31,15 +31,6 @@ PC에서 복사한 이미지를 SSH로 접속한 서버의 tmux에 바로 붙여
 ### Windows
 
 `windows-amd64-setup.exe`로 끝나는 파일을 실행합니다. 경고가 나오면 **추가 정보 → 실행**을 누르세요.
-
-### macOS
-
-1. Apple Silicon은 `macos-arm64.dmg`, Intel은 `macos-amd64.dmg`로 끝나는 파일을 엽니다.
-2. **tmux Image Paste**를 **Applications** 폴더로 끌어다 놓고 실행합니다.
-3. 열 수 없다는 경고가 나오면 **시스템 설정 → 개인정보 보호 및 보안** 아래쪽에서 **그래도 열기**를 누릅니다.
-4. 서버에 처음 연결하면 손쉬운 사용 권한을 묻습니다. `⌘V`를 감지하는 데 필요합니다. **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용**에서 **tmux Image Paste** 또는 **tmux Image Paste Keys**를 켜세요.
-
-업데이트한 뒤 `⌘V`가 동작하지 않으면 위 목록에서 앱을 지우고 다시 추가하세요.
 
 ### Ubuntu, Debian
 
@@ -75,7 +66,7 @@ v0.2를 쓰고 있었다면 제거하지 말고 그대로 설치하세요. 서�
     ssh-keygen -t ed25519
     ```
 
-2. 공개 key를 서버에 등록합니다. **한 줄 전체를 한 번에** 붙여넣고 서버 비밀번호를 입력합니다. macOS와 Linux에서는 `ssh-copy-id user@example.com`을 쓰세요.
+2. 공개 key를 서버에 등록합니다. **한 줄 전체를 한 번에** 붙여넣고 서버 비밀번호를 입력합니다. Linux에서는 `ssh-copy-id user@example.com`을 쓰세요.
 
     ```powershell
     type "$env:USERPROFILE\.ssh\id_ed25519.pub" | ssh user@example.com "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
@@ -124,7 +115,7 @@ key를 만들 때 passphrase를 정했다면 Windows의 `ssh-agent` 서비스에
 - 서버 옆의 스위치로 하나씩, **모두 연결**과 **모두 끊기**로 한꺼번에 바꿉니다.
 - 연결이 끊기면 자동으로 다시 연결합니다. 절전 모드에서 깨어난 뒤에도 마찬가지입니다.
 - 창을 닫아도 앱은 tray에서 계속 실행됩니다. tray의 클립보드 아이콘을 누르면 창이 열립니다. 아이콘 오른쪽 아래의 표시가 전체 상태를 나타냅니다.
-- 완전히 끝내려면 tray 메뉴에서 **종료**를 누르세요. 창에서는 `Ctrl+Q`(macOS는 `⌘Q`)를 눌러도 됩니다.
+- 완전히 끝내려면 tray 메뉴에서 **종료**를 누르세요. 창에서는 `Ctrl+Q`를 눌러도 됩니다.
 
 tray 아이콘이 보이지 않으면 작업 표시줄의 `^`를 눌러 보세요. 아이콘을 작업 표시줄로 끌어다 놓으면 항상 보입니다.
 
@@ -136,7 +127,6 @@ tray 아이콘이 보이지 않으면 작업 표시줄의 `^`를 눌러 보세�
     | PC | 키 |
     | --- | --- |
     | Windows | `Ctrl+V` 또는 `Ctrl+Shift+V` |
-    | macOS | `⌘V` |
     | Linux(X11) | `Ctrl+Shift+V` |
     | Linux(Wayland) | `F12` 또는 tmux prefix 키 다음 `v` |
 
@@ -197,7 +187,6 @@ tray 아이콘이 보이지 않으면 작업 표시줄의 `^`를 눌러 보세�
 | `F12`는 되지만 `Ctrl+V`는 안 됨 | 앱 위쪽에 단축키 알림이 있는지 확인하세요. 터미널을 관리자 권한으로 실행했다면 일반 권한으로 다시 여세요 |
 | `PC와의 연결이 끊겨 있습니다` | 앱이 실행 중이고 서버가 녹색인지 확인하세요 |
 | `어느 PC에서 눌렀는지 확인할 수 없어…` | 모든 PC의 앱이 v0.3.0 이상이고 연결됨인지 확인한 뒤 다시 누르세요 |
-| macOS에서 `⌘V`가 안 됨 | 손쉬운 사용 권한을 확인하세요. [설치](#macos)의 4번에 방법이 있습니다 |
 | 아무 반응이 없음 | tmux 안에서 눌렀는지 확인하세요. tmux 밖에서는 동작하지 않습니다 |
 | Linux에서 서버는 녹색인데 `Ctrl+V`, `Ctrl+Shift+V`로 아무것도 붙지 않음 | Wayland 세션입니다. `F12` 또는 tmux prefix 키 다음 `v`를 누르세요. [이미지 붙여넣기](#이미지-붙여넣기)에 이유가 있습니다 |
 
@@ -228,8 +217,7 @@ tray 아이콘이 보이지 않으면 작업 표시줄의 `^`를 눌러 보세�
 1. 서버의 **더 보기 → 삭제**를 누릅니다. **서버에 설치한 파일과 tmux 설정도 제거**를 켜 두면 서버도 정리합니다. 다른 PC가 같은 계정을 쓰고 있으면 이 PC의 정보만 지웁니다.
 2. 앱을 제거합니다.
     - Windows: **설정 → 앱 → 설치된 앱**에서 **tmux Image Paste**를 제거합니다.
-    - macOS: 앱 설정에서 **컴퓨터를 켤 때 시작**을 끄고 앱을 종료한 뒤 휴지통으로 옮깁니다.
     - Linux: 앱 설정에서 **컴퓨터를 켤 때 시작**을 끄고 앱을 종료한 뒤 `sudo apt remove tmux-image-paste`(Arch Linux는 `sudo pacman -R tmux-image-paste`)를 실행합니다.
-3. 설정과 로그까지 지우려면 Windows는 `%LOCALAPPDATA%\tmux-image-paste`, macOS와 Linux는 `~/.local/share/tmux-image-paste` 폴더를 삭제합니다.
+3. 설정과 로그까지 지우려면 Windows는 `%LOCALAPPDATA%\tmux-image-paste`, Linux는 `~/.local/share/tmux-image-paste` 폴더를 삭제합니다.
 
 앱을 먼저 제거했다면 서버의 tmux 설정 파일에서 `source-file ~/.local/share/tmux-image-paste/tmux.conf` 줄을 지우고 `~/.local/share/tmux-image-paste` 폴더를 삭제하세요.

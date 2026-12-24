@@ -18,7 +18,6 @@
 | PC | 이미지 붙여넣기 |
 | --- | --- |
 | Windows 10/11 x64 | `Ctrl+V` 또는 `Ctrl+Shift+V` |
-| macOS 13+ | `⌘V` |
 | Ubuntu 22.04+ x64 | X11: `Ctrl+Shift+V`, Wayland: tmux prefix 키 다음 `v` |
 | Arch Linux x64 | Ubuntu와 같음 |
 
@@ -33,7 +32,8 @@
   ```
 
 - **원격 서버:** Linux x86_64/arm64, Bash, tmux가 필요합니다. 관리자 권한은 필요 없습니다.
-- **PC:** OpenSSH client가 필요합니다. Windows와 macOS에는 기본으로 들어 있습니다.
+- **PC:** OpenSSH client가 필요합니다. Windows에는 기본으로 들어 있습니다.
+- **macOS는 지원하지 않습니다.** 소스에 macOS 코드가 남아 있지만 설치 파일을 만들거나 시험하지 않습니다.
 
 ## 설치와 사용
 
@@ -79,7 +79,7 @@ v0.2에서 올리면 기존 서버 설정을 그대로 가져옵니다.
 
 - **종료:** tray 메뉴에서 종료합니다. 모든 연결이 끊깁니다.
 - **로그:** **로그** 화면에서 텍스트를 선택하거나 전체를 복사할 수 있습니다. token은 가려집니다.
-- **설정과 로그 파일:** Windows는 `%LOCALAPPDATA%\tmux-image-paste\`, macOS와 Linux는 `~/.local/share/tmux-image-paste/`
+- **설정과 로그 파일:** Windows는 `%LOCALAPPDATA%\tmux-image-paste\`, Linux는 `~/.local/share/tmux-image-paste/`
 
 앱을 제거하기 전에 **서버** 화면에서 서버를 삭제하면 서버에 설치한 파일과 tmux 설정도 함께 정리할 수 있습니다. 다른 PC가 같은 계정을 쓰고 있으면 이 PC의 정보만 지웁니다.
 
@@ -107,14 +107,13 @@ sequenceDiagram
     Tmux->>Agent: 파일 경로 붙여넣기
 ```
 
-이미지 전송에는 [cc-clip](https://github.com/ShunmeiCho/cc-clip), Mac 이미지 추출에는 [pngpaste](https://github.com/jcsalterego/pngpaste)를 씁니다. 두 소스는 `scripts/build.py`에 특정 commit으로 고정되어 있습니다.
+이미지 전송에는 [cc-clip](https://github.com/ShunmeiCho/cc-clip)을 씁니다. 소스는 `scripts/build.py`에 특정 commit으로 고정되어 있습니다.
 
 ## Build
 
 Python 3.11–3.14, Go 1.25.13+, Rust(stable), Git, Poetry 2.5.2가 필요합니다. 설치 파일은 해당 OS에서만 만들 수 있습니다.
 
 - **Windows:** Visual Studio Build Tools(C++), NSIS
-- **macOS:** Xcode Command Line Tools
 - **Ubuntu, Debian:** `scripts/linux_build_packages.sh`가 설치하는 package
 - **Arch Linux:** `scripts/arch_build_packages.sh`가 설치하는 package. Arch에서는 `.deb` 대신 pacman package(`.pkg.tar.zst`)를 만듭니다. 다른 형식이 필요하면 `--linux-format deb` 또는 `arch`를 줍니다
 

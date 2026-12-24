@@ -6,15 +6,14 @@
 
 ### 추가
 
-- **Mac과 Linux:** Windows와 같은 화면을 씁니다. macOS 13 이상(Apple Silicon, Intel)용 `.dmg`와 Ubuntu 22.04 이상(x64)용 `.deb`를 만듭니다.
+- **Linux:** Windows와 같은 화면을 씁니다. Ubuntu 22.04 이상(x64)용 `.deb`를 만듭니다.
 - **Arch Linux:** pacman으로 설치하는 `.pkg.tar.zst`를 만듭니다. Arch용으로 만든 앱은 `latest.json`의 `linux-arch-x86_64` 파일을 받아 `pacman -U`로 업데이트합니다.
 - **그래픽카드가 없는 Linux PC:** Vulkan 대신 OpenGL로 그립니다. Ubuntu 22.04의 소프트웨어 Vulkan driver가 창을 검게 그리는 문제를 피합니다.
-- **종료 단축키:** `Ctrl+Q`, macOS는 `⌘Q`.
+- **종료 단축키:** `Ctrl+Q`.
 
-### 변경
+### 제외
 
-- macOS도 `⌘V`와 `F12`를 누른 시각을 기록합니다. 같은 서버 계정에 PC가 여러 대일 때 누른 PC를 더 정확하게 찾습니다.
-- macOS에서 자동 시작을 바꿔도 실행 중인 앱이 종료되지 않습니다.
+- **macOS:** 설치 파일을 만들지 않고 CI에서도 검사하지 않습니다. GitHub의 Intel Mac 러너를 몇 시간씩 기다려야 했습니다. 소스의 macOS 코드는 남겨 두었습니다.
 
 ## v0.3.0 (2026-12-23)
 

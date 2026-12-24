@@ -5,7 +5,6 @@
 | 구성 요소 | commit | 라이선스 | 용도 |
 | --- | --- | --- | --- |
 | [cc-clip](https://github.com/ShunmeiCho/cc-clip) | `c7e25a177ca1b59169e26aef9e2a90b80b15a86b`(v0.13.1 이후 수정)에 `patches/` 적용 | MIT, [LICENSE.cc-clip](LICENSE.cc-clip) | 클립보드 읽기와 이미지 전송 |
-| [pngpaste](https://github.com/jcsalterego/pngpaste) | `67c39829fedb97397b691617f10a68af75cf0867`, 0.2.3 | BSD 2-Clause, [LICENSE.pngpaste](LICENSE.pngpaste) | macOS 클립보드에서 PNG 추출 |
 
 - **cc-clip의 Go 의존성**은 `go.mod`와 `go.sum`으로 고정됩니다.
 - **화면의 Rust 의존성**(gpui, gpui-kit, tray-icon, ureq, ed25519-dalek 등)은 `app/Cargo.lock`으로 고정됩니다. 라이선스 전문은 packaging할 때 모아 설치 폴더의 `licenses/LICENSE.Rust-crates.txt`에 넣습니다.

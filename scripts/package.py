@@ -3,7 +3,6 @@ import argparse
 import json
 import os
 import platform
-import plistlib
 import shutil
 import subprocess
 import sys
@@ -19,8 +18,6 @@ from scripts import manual  # noqa: E402
 NAME = "tmux Image Paste"
 ENGINE = "tmux-image-paste-engine"
 APP_ID = "kimhongsu.tmux-image-paste"
-MACOS_VERSION = "13.0"
-MAC_ARCH = None  # Set by main() on a Mac.
 LINUX_FORMAT = None  # "deb" or "arch", set by main() on Linux.
 # Loaded while running, so they do not show up as linked libraries.
 LINUX_DEPENDS = [
@@ -73,8 +70,6 @@ def cargo_metadata(*args):
 
 
 def rust_target():
-    if MAC_ARCH:
-        return {"arm64": "aarch64", "x86_64": "x86_64"}[MAC_ARCH] + "-apple-darwin"
     version = subprocess.run(["rustc", "-vV"], check=True, capture_output=True, text=True).stdout
     return next(line[6:] for line in version.splitlines() if line.startswith("host: "))
 
@@ -112,44 +107,14 @@ def rust_licenses():
 
 
 def build_ui():
-    target = ["--target", rust_target()] if MAC_ARCH else []
     # The Arch build updates from its own file in latest.json (app/src/update.rs).
     env = {**os.environ, "TMUX_IMAGE_PASTE_PACKAGE": LINUX_FORMAT or ""}
-    run("cargo", "build", "--release", "--locked", *target, cwd=ROOT / "app", env=env)
+    run("cargo", "build", "--release", "--locked", cwd=ROOT / "app", env=env)
     suffix = ".exe" if platform.system() == "Windows" else ""
     return Path(
         cargo_metadata("--no-deps")["target_directory"],
-        *target[1:],
         "release/tmux-image-paste" + suffix,
     )
-
-
-def check_mac_programs(app):
-    """Every program and library must run on the wanted CPU, and Apple Silicon needs signatures."""
-    checked, problems = 0, []
-    for path in app.rglob("*"):
-        if path.is_symlink() or not path.is_file():
-            continue
-        with path.open("rb") as file:
-            if file.read(4) not in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"):
-                continue
-        found = subprocess.run(
-            ["lipo", "-archs", str(path)], check=True, capture_output=True, text=True
-        ).stdout.split()
-        if MAC_ARCH not in found:
-            problems.append(f"{path.relative_to(app)}: {MAC_ARCH}용이 아닙니다: {found}")
-        signature = subprocess.run(
-            ["codesign", "--verify", "--strict", "--all-architectures", str(path)],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        if signature.returncode:
-            problems.append(signature.stderr.strip())
-        checked += 1
-    if problems or not checked:
-        sys.exit("\n".join(["Mac 실행 파일 확인에 실패했습니다:", *problems]))
-    print(f"{MAC_ARCH} 실행 파일과 library {checked}개를 확인했습니다")
 
 
 def windows_installer(source, version, output, name=NAME, key="TmuxImagePaste"):
@@ -191,55 +156,6 @@ def package_windows(engine, payload, version, releases, stem):
     shutil.copy2(build_ui(), folder / f"{NAME}.exe")
     add_resources(folder, engine, payload)
     windows_installer(folder, version, releases / f"{stem}-setup.exe")
-
-
-def package_macos(engine, payload, version, releases, stem):
-    app = ROOT / "dist/desktop" / f"{NAME}.app"
-    shutil.rmtree(app, ignore_errors=True)
-    contents = app / "Contents"
-    (contents / "MacOS").mkdir(parents=True)
-    (contents / "Resources").mkdir()
-    program = contents / "MacOS" / NAME
-    shutil.copy2(build_ui(), program)
-    add_resources(contents / "Resources", engine, payload)
-    icon = contents / "Resources/app.icns"
-    run("sips", "-s", "format", "icns", str(ROOT / "docs/images/icon.png"), "--out", str(icon))
-    helper = contents / "Helpers/tmux Image Paste Keys.app"
-    shutil.copytree(ROOT / "dist/PasteBridge.app", helper, symlinks=True)
-    info = {
-        "CFBundleIdentifier": "com.panghuli.tmux-image-paste",
-        "CFBundleName": NAME,
-        "CFBundleDisplayName": NAME,
-        "CFBundleExecutable": NAME,
-        "CFBundleIconFile": "app",
-        "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": version,
-        "CFBundleVersion": version,
-        "LSMinimumSystemVersion": MACOS_VERSION,
-        # The app itself shows a Dock icon while its window is open.
-        "LSUIElement": True,
-        "NSHighResolutionCapable": True,
-    }
-    (contents / "Info.plist").write_bytes(plistlib.dumps(info))
-    # PyInstaller signs the library in a framework, but not the framework around it.
-    for framework in list(app.rglob("*.framework")):
-        run("codesign", "--force", "--sign", "-", str(framework))
-    run("codesign", "--force", "--sign", "-", str(app))
-    run("codesign", "--verify", "--deep", "--strict", str(app))
-    check_mac_programs(app)
-    # For scripts/sign_macos.py, which needs an Apple certificate.
-    archive = ROOT / "dist/desktop" / f"{stem}.zip"
-    run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(archive))
-    disk = ROOT / ".build/disk"
-    shutil.rmtree(disk, ignore_errors=True)
-    disk.mkdir()
-    run("ditto", str(app), str(disk / app.name))
-    (disk / "Applications").symlink_to("/Applications")
-    image = releases / f"{stem}.dmg"
-    run(
-        *["hdiutil", "create", "-ov", "-volname", NAME, "-srcfolder", str(disk)],
-        *["-format", "UDZO", str(image)],
-    )
 
 
 def linked_packages(program):
@@ -361,7 +277,7 @@ def package_arch(engine, payload, version, releases, stem):
     shutil.move(package, output)
 
 
-PACKAGERS = {"Windows": package_windows, "Darwin": package_macos, "Linux": package_linux}
+PACKAGERS = {"Windows": package_windows, "Linux": package_linux}
 
 
 def main():
@@ -370,24 +286,22 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-build", action="store_true")
     system = platform.system()
-    if system == "Darwin":
-        # An Intel Mac can build for Apple Silicon.
-        parser.add_argument("--mac-arch", choices=["arm64", "x86_64"], default=platform.machine())
+    if system not in PACKAGERS:
+        # The source still has macOS code, but no macOS package is made or tested (v0.4.0).
+        sys.exit(f"{system}용 설치 파일은 만들지 않습니다. Windows와 Linux만 지원합니다")
     if system == "Linux":
         # Arch Linux gets a pacman package, other systems the .deb.
         default = "arch" if Path("/etc/arch-release").exists() else "deb"
         parser.add_argument("--linux-format", choices=["deb", "arch"], default=default)
     args = parser.parse_args()
-    global MAC_ARCH, LINUX_FORMAT
-    MAC_ARCH = getattr(args, "mac_arch", None)
+    global LINUX_FORMAT
     LINUX_FORMAT = getattr(args, "linux_format", None)
     check_versions(VERSION)
     if not args.skip_build:
-        target = ["--mac-arch", MAC_ARCH] if MAC_ARCH else []
-        run(sys.executable, str(ROOT / "scripts/build.py"), *target)
-    machine = (MAC_ARCH or platform.machine()).lower()
+        run(sys.executable, str(ROOT / "scripts/build.py"))
+    machine = platform.machine().lower()
     arch = "arm64" if machine in ("arm64", "aarch64") else "amd64"
-    target = {"Darwin": "macos", "Windows": "windows", "Linux": "linux"}[system]
+    target = {"Windows": "windows", "Linux": "linux"}[system]
     if LINUX_FORMAT == "arch":
         target = "arch-linux"
     payload = ROOT / ".build/payload"
@@ -399,15 +313,12 @@ def main():
         "cc-clip-linux-amd64",
         "cc-clip-linux-arm64",
         "LICENSE.cc-clip",
-        "LICENSE.pngpaste",
     ]:
         shutil.copy2(ROOT / "dist" / name, payload / name)
     for name in ["tmux-image-paste", "tmux.conf"]:
         shutil.copy2(ROOT / "src" / name, payload / name)
     for license_file in ROOT.glob("LICENSE*"):
         shutil.copy2(license_file, payload / license_file.name)
-    if system == "Darwin":
-        shutil.copy2(ROOT / "dist/pngpaste", payload / "pngpaste")
     command = [
         sys.executable,
         "-m",
@@ -429,9 +340,7 @@ def main():
         str(payload) + os.pathsep + "payload",
     ]
     if system == "Windows":
-        command.append("--windowed")  # On a Mac this would make a second app.
-    if MAC_ARCH:
-        command.extend(["--target-arch", MAC_ARCH])
+        command.append("--windowed")
     if system == "Linux":
         command.extend(["--collect-submodules", "Xlib"])
     run(*command, str(ROOT / "desktop/main.py"))
