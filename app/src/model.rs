@@ -212,6 +212,8 @@ pub fn summary(state: Option<&EngineState>, engine: &Engine) -> String {
 /// The shortcut that pastes an image. Wayland lets no program watch the keyboard.
 pub const PASTE_KEY: &str = if cfg!(target_os = "macos") {
     "⌘V"
+} else if cfg!(target_os = "linux") {
+    "Ctrl+Shift+V"
 } else {
     "Ctrl+V"
 };
