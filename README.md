@@ -20,6 +20,7 @@
 | Windows 10/11 x64 | `Ctrl+V` 또는 `Ctrl+Shift+V` |
 | macOS 13+ | `⌘V` |
 | Ubuntu 22.04+ x64 | X11: `Ctrl+Shift+V`, Wayland: tmux prefix 키 다음 `v` |
+| Arch Linux x64 | Ubuntu와 같음 |
 
 모든 환경에서 tmux 안의 `F12`로도 붙여넣을 수 있습니다. 이미지는 입력창에 경로로 들어갈 뿐, AI에게 자동으로 전송되지 않습니다.
 
@@ -115,6 +116,7 @@ Python 3.11–3.14, Go 1.25.13+, Rust(stable), Git, Poetry 2.5.2가 필요합니
 - **Windows:** Visual Studio Build Tools(C++), NSIS
 - **macOS:** Xcode Command Line Tools
 - **Ubuntu, Debian:** `scripts/linux_build_packages.sh`가 설치하는 package
+- **Arch Linux:** `scripts/arch_build_packages.sh`가 설치하는 package. Arch에서는 `.deb` 대신 pacman package(`.pkg.tar.zst`)를 만듭니다. 다른 형식이 필요하면 `--linux-format deb` 또는 `arch`를 줍니다
 
 ```bash
 poetry sync --with dev,package

@@ -603,37 +603,60 @@ mod install_unix {
         }
     }
 
+    /// Both package managers log their first argument and the package they were given.
     #[cfg(target_os = "linux")]
-    fn install(tamper: bool) -> String {
+    fn install_named(name: &str, tamper: bool) -> String {
         let dir = TempDir::new();
         let log = dir.0.join("log.txt");
-        let file = dir.0.join("new version.deb");
+        let file = dir.0.join(name);
         fs::write(&file, "package").unwrap();
         let app = dir.0.join("app");
         script(&app, &format!("echo app >> '{}'", log.display()));
         let bin = dir.0.join("bin");
         script(&bin.join("pkexec"), "exec \"$@\"");
-        script(
-            &bin.join("apt-get"),
-            &format!(
-                "for last; do :; done; echo \"$1 $(cat \"$last\")\" >> '{}'",
-                log.display()
-            ),
-        );
+        for manager in ["apt-get", "pacman"] {
+            script(
+                &bin.join(manager),
+                &format!(
+                    "for last; do :; done; echo \"{manager} $1 $(cat \"$last\")\" >> '{}'",
+                    log.display()
+                ),
+            );
+        }
         let path = format!("{}:/usr/bin:/bin", bin.display());
         run(&file, &app, &log, tamper, &path)
     }
 
     #[cfg(target_os = "linux")]
+    fn install(tamper: bool) -> String {
+        install_named("new version.deb", tamper)
+    }
+
+    #[cfg(target_os = "linux")]
     #[test]
     fn installs_the_package_then_opens_the_app() {
-        assert_eq!(install(false), "install package\napp\n");
+        assert_eq!(install(false), "apt-get install package\napp\n");
     }
 
     #[cfg(target_os = "linux")]
     #[test]
     fn a_package_changed_after_the_call_is_not_installed() {
         assert_eq!(install(true), "app\n");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_arch_package_goes_to_pacman() {
+        assert_eq!(
+            install_named("new version.pkg.tar.zst", false),
+            "pacman -U package\napp\n"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_arch_package_changed_after_the_call_is_not_installed() {
+        assert_eq!(install_named("new version.pkg.tar.zst", true), "app\n");
     }
 
     #[cfg(target_os = "macos")]
@@ -706,4 +729,12 @@ mod install_unix {
     fn a_program_outside_a_bundle_is_not_replaced() {
         assert_eq!(replaceable_bundle(Path::new("/usr/local/bin/app")), None);
     }
+}
+
+#[test]
+fn the_download_name_matches_the_package_format() {
+    assert_eq!(extension("windows-x86_64"), "exe");
+    assert_eq!(extension("macos-aarch64"), "dmg");
+    assert_eq!(extension("linux-x86_64"), "deb");
+    assert_eq!(extension("linux-arch-x86_64"), "pkg.tar.zst");
 }

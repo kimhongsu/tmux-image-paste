@@ -21,6 +21,7 @@ ENGINE = "tmux-image-paste-engine"
 APP_ID = "kimhongsu.tmux-image-paste"
 MACOS_VERSION = "13.0"
 MAC_ARCH = None  # Set by main() on a Mac.
+LINUX_FORMAT = None  # "deb" or "arch", set by main() on Linux.
 # Loaded while running, so they do not show up as linked libraries.
 LINUX_DEPENDS = [
     "openssh-client",
@@ -31,6 +32,21 @@ LINUX_DEPENDS = [
     "libgl1-mesa-dri",
     "libxkbcommon-x11-0",
     "libwayland-client0",
+]
+# The same for the Arch Linux package.
+ARCH_DEPENDS = [
+    "openssh",
+    "xclip",
+    "vulkan-icd-loader",
+    "libglvnd",
+    "mesa",
+    "libxkbcommon-x11",
+    "wayland",
+]
+ARCH_OPTDEPENDS = [
+    "wl-clipboard: images from the Wayland clipboard",
+    "polkit: installing updates",
+    "xdg-utils: opening links",
 ]
 
 
@@ -97,7 +113,9 @@ def rust_licenses():
 
 def build_ui():
     target = ["--target", rust_target()] if MAC_ARCH else []
-    run("cargo", "build", "--release", "--locked", *target, cwd=ROOT / "app")
+    # The Arch build updates from its own file in latest.json (app/src/update.rs).
+    env = {**os.environ, "TMUX_IMAGE_PASTE_PACKAGE": LINUX_FORMAT or ""}
+    run("cargo", "build", "--release", "--locked", *target, cwd=ROOT / "app", env=env)
     suffix = ".exe" if platform.system() == "Windows" else ""
     return Path(
         cargo_metadata("--no-deps")["target_directory"],
@@ -241,13 +259,32 @@ def linked_packages(program):
     return result.stdout.strip().removeprefix("shlibs:Depends=").split(", ")
 
 
-def package_linux(engine, payload, version, releases, stem):
-    package = ROOT / ".build/deb"
-    shutil.rmtree(package, ignore_errors=True)
-    folder = package / "opt/tmux-image-paste"
+def stage_linux(root):
+    """The files both Linux packages install, under root."""
+    folder = root / "opt/tmux-image-paste"
     folder.mkdir(parents=True)
     program = folder / "tmux-image-paste"
     shutil.copy2(build_ui(), program)
+    # Wayland finds the window's icon by a desktop file with the name of the app id.
+    desktop = root / f"usr/share/applications/{APP_ID}.desktop"
+    desktop.parent.mkdir(parents=True)
+    desktop.write_text(
+        f"[Desktop Entry]\nType=Application\nName={NAME}\nExec=/opt/tmux-image-paste/tmux-image-paste\n"
+        f"Icon={APP_ID}\nTerminal=false\nCategories=Utility;\nStartupWMClass={APP_ID}\n"
+    )
+    icon = root / f"usr/share/icons/hicolor/512x512/apps/{APP_ID}.png"
+    icon.parent.mkdir(parents=True)
+    shutil.copy2(ROOT / "docs/images/icon.png", icon)
+    return folder, program
+
+
+def package_linux(engine, payload, version, releases, stem):
+    if LINUX_FORMAT == "arch":
+        package_arch(engine, payload, version, releases, stem)
+        return
+    package = ROOT / ".build/deb"
+    shutil.rmtree(package, ignore_errors=True)
+    folder, program = stage_linux(package)
     add_resources(folder, engine, payload)
     control = {
         "Package": "tmux-image-paste",
@@ -262,18 +299,66 @@ def package_linux(engine, payload, version, releases, stem):
     (package / "DEBIAN/control").write_text(
         "".join(f"{name}: {value}\n" for name, value in control.items())
     )
-    # Wayland finds the window's icon by a desktop file with the name of the app id.
-    desktop = package / f"usr/share/applications/{APP_ID}.desktop"
-    desktop.parent.mkdir(parents=True)
-    desktop.write_text(
-        f"[Desktop Entry]\nType=Application\nName={NAME}\nExec=/opt/tmux-image-paste/tmux-image-paste\n"
-        f"Icon={APP_ID}\nTerminal=false\nCategories=Utility;\nStartupWMClass={APP_ID}\n"
-    )
-    icon = package / f"usr/share/icons/hicolor/512x512/apps/{APP_ID}.png"
-    icon.parent.mkdir(parents=True)
-    shutil.copy2(ROOT / "docs/images/icon.png", icon)
     output = releases / f"{stem}.deb"
     run("dpkg-deb", "--root-owner-group", "--build", str(package), str(output))
+
+
+def arch_linked_packages(program):
+    """The Arch packages that own the libraries the UI is linked with."""
+    result = subprocess.run(["ldd", str(program)], check=True, capture_output=True, text=True)
+    libraries = sorted(
+        {
+            parts[2]
+            for line in result.stdout.splitlines()
+            if len(parts := line.split()) >= 3 and parts[1] == "=>" and parts[2].startswith("/")
+        }
+    )
+    owners = subprocess.run(
+        ["pacman", "-Qqo", *libraries], check=True, capture_output=True, text=True
+    )
+    return sorted(set(owners.stdout.split()))
+
+
+def package_arch(engine, payload, version, releases, stem):
+    """An Arch Linux package made by makepkg from the same files as the .deb."""
+    work = ROOT / ".build/arch"
+    shutil.rmtree(work, ignore_errors=True)
+    root = work / "root"
+    folder, program = stage_linux(root)
+    add_resources(folder, engine, payload)
+    machine = {"amd64": "x86_64", "arm64": "aarch64"}[stem.rsplit("-", 1)[1]]
+    depends = sorted({*ARCH_DEPENDS, *arch_linked_packages(program)})
+
+    def array(items):
+        return " ".join(f"'{item}'" for item in items)
+
+    # The PyInstaller engine must not be stripped, and it has no debug symbols to split.
+    (work / "PKGBUILD").write_text(
+        "pkgname=tmux-image-paste\n"
+        f"pkgver={version}\n"
+        "pkgrel=1\n"
+        "pkgdesc='Clipboard images for remote tmux coding agents'\n"
+        f"arch=('{machine}')\n"
+        "url='https://github.com/kimhongsu/tmux-image-paste'\n"
+        "license=('MIT')\n"
+        f"depends=({array(depends)})\n"
+        f"optdepends=({array(ARCH_OPTDEPENDS)})\n"
+        "options=('!strip' '!debug')\n"
+        'package() {\n\tcp -a "$startdir/root/." "$pkgdir/"\n}\n'
+    )
+    built = work / "out"
+    built.mkdir()
+    env = {
+        **os.environ,
+        "PKGDEST": str(built),
+        "BUILDDIR": str(work / "build"),
+        "PKGEXT": ".pkg.tar.zst",
+    }
+    # --nodeps: the build machine does not need what the app needs at run time.
+    run("makepkg", "--force", "--nodeps", "--noconfirm", cwd=work, env=env)
+    (package,) = built.glob("*.pkg.tar.zst")
+    output = releases / f"{stem}.pkg.tar.zst"
+    shutil.move(package, output)
 
 
 PACKAGERS = {"Windows": package_windows, "Darwin": package_macos, "Linux": package_linux}
@@ -288,9 +373,14 @@ def main():
     if system == "Darwin":
         # An Intel Mac can build for Apple Silicon.
         parser.add_argument("--mac-arch", choices=["arm64", "x86_64"], default=platform.machine())
+    if system == "Linux":
+        # Arch Linux gets a pacman package, other systems the .deb.
+        default = "arch" if Path("/etc/arch-release").exists() else "deb"
+        parser.add_argument("--linux-format", choices=["deb", "arch"], default=default)
     args = parser.parse_args()
-    global MAC_ARCH
+    global MAC_ARCH, LINUX_FORMAT
     MAC_ARCH = getattr(args, "mac_arch", None)
+    LINUX_FORMAT = getattr(args, "linux_format", None)
     check_versions(VERSION)
     if not args.skip_build:
         target = ["--mac-arch", MAC_ARCH] if MAC_ARCH else []
@@ -298,6 +388,8 @@ def main():
     machine = (MAC_ARCH or platform.machine()).lower()
     arch = "arm64" if machine in ("arm64", "aarch64") else "amd64"
     target = {"Darwin": "macos", "Windows": "windows", "Linux": "linux"}[system]
+    if LINUX_FORMAT == "arch":
+        target = "arch-linux"
     payload = ROOT / ".build/payload"
     shutil.rmtree(payload, ignore_errors=True)
     payload.mkdir(parents=True)

@@ -83,12 +83,22 @@ pub fn initial() -> Update {
     }
 }
 
+/// The key of this build's file in latest.json. The Arch Linux package is built with
+/// `TMUX_IMAGE_PASTE_PACKAGE=arch` (scripts/package.py) and updates from its own file.
+fn platform() -> String {
+    let os = match option_env!("TMUX_IMAGE_PASTE_PACKAGE") {
+        Some("arch") => "linux-arch",
+        _ => std::env::consts::OS,
+    };
+    format!("{os}-{}", std::env::consts::ARCH)
+}
+
 fn config() -> Option<Config> {
     Some(Config {
         latest_url: LATEST_URL.into(),
         public_key: UPDATE_PUBLIC_KEY.try_into().ok()?,
         current: semver::Version::parse(env!("CARGO_PKG_VERSION")).ok()?,
-        platform: format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
+        platform: platform(),
         dir: crate::engine::home().join("updates"),
     })
 }
@@ -135,8 +145,18 @@ mod tests {
     #[test]
     fn the_platform_name_matches_the_release_file() {
         if cfg!(all(windows, target_arch = "x86_64")) {
-            let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
-            assert_eq!(platform, "windows-x86_64");
+            assert_eq!(platform(), "windows-x86_64");
+        }
+        if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            let arch = option_env!("TMUX_IMAGE_PASTE_PACKAGE") == Some("arch");
+            assert_eq!(
+                platform(),
+                if arch {
+                    "linux-arch-x86_64"
+                } else {
+                    "linux-x86_64"
+                }
+            );
         }
     }
 }

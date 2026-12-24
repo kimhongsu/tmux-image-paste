@@ -15,7 +15,7 @@ v0.3.0 기준으로 코드를 읽고 확인한 내용입니다. 변경 이유는
 | `src/tmux-image-paste`, `src/tmux.conf` | 원격에 설치되는 script와 key binding |
 | `src/PasteBridge.swift` | macOS 단축키 도우미 |
 | `cc-clip` (외부) | PC에서는 클립보드 서비스(`serve`), 원격에서는 이미지 수신(`paste`) |
-| `scripts/package.py`, `scripts/build.py` | 외부 소스 build와 PyInstaller/NSIS packaging |
+| `scripts/package.py`, `scripts/build.py` | 외부 소스 build와 PyInstaller/NSIS packaging. Linux는 `.deb`, Arch Linux는 makepkg로 `.pkg.tar.zst` |
 | `scripts/render_icon.py` | 앱과 tray 아이콘을 3D로 그림. numpy와 Pillow 필요 |
 | `scripts/sign_release.py` | 업데이트 서명 key 생성과 `latest.json` 서명 |
 | `scripts/manage.py`, `scripts/runtime.py` | macOS용 이전 CLI 설치 방식. Windows 앱은 쓰지 않음 |

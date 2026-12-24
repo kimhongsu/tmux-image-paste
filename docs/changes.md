@@ -7,6 +7,7 @@
 ### 추가
 
 - **Mac과 Linux:** Windows와 같은 화면을 씁니다. macOS 13 이상(Apple Silicon, Intel)용 `.dmg`와 Ubuntu 22.04 이상(x64)용 `.deb`를 만듭니다.
+- **Arch Linux:** pacman으로 설치하는 `.pkg.tar.zst`를 만듭니다. Arch용으로 만든 앱은 `latest.json`의 `linux-arch-x86_64` 파일을 받아 `pacman -U`로 업데이트합니다.
 - **그래픽카드가 없는 Linux PC:** Vulkan 대신 OpenGL로 그립니다. Ubuntu 22.04의 소프트웨어 Vulkan driver가 창을 검게 그리는 문제를 피합니다.
 - **종료 단축키:** `Ctrl+Q`, macOS는 `⌘Q`.
 

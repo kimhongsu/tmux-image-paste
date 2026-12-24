@@ -245,6 +245,9 @@ fn save_error(error: io::Error) -> String {
 }
 
 fn extension(platform: &str) -> &'static str {
+    if platform.starts_with("linux-arch-") {
+        return "pkg.tar.zst";
+    }
     match platform.split('-').next() {
         Some("windows") => "exe",
         Some("macos") => "dmg",
@@ -450,6 +453,7 @@ open "$app"
 
 /// Arguments: the package, its hash, the program, the process to wait for. Only root can write
 /// to the copy that is checked and installed. The app opens again even when the user declines.
+/// A `.pkg.tar.zst` (the Arch Linux build) goes to pacman, anything else to apt.
 #[cfg(all(unix, not(target_os = "macos")))]
 const HELPER: &str = r#"
 file=$1 hash=$2 app=$3 caller=$4 n=0
@@ -458,11 +462,18 @@ pkexec /bin/sh -c '
     set -e
     work=$(mktemp -d)
     trap "rm -rf \"$work\"" EXIT
-    cp "$1" "$work/update.deb"
+    case "$1" in
+    *.pkg.tar.zst) package="$work/update.pkg.tar.zst" ;;
+    *) package="$work/update.deb" ;;
+    esac
+    cp "$1" "$package"
     chmod 755 "$work"
-    chmod 644 "$work/update.deb"
-    [ "$(sha256sum < "$work/update.deb" | cut -c1-64)" = "$2" ]
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -o DPkg::Lock::Timeout=120 "$work/update.deb"
+    chmod 644 "$package"
+    [ "$(sha256sum < "$package" | cut -c1-64)" = "$2" ]
+    case "$package" in
+    *.pkg.tar.zst) pacman -U --noconfirm "$package" ;;
+    *) DEBIAN_FRONTEND=noninteractive apt-get install -y -o DPkg::Lock::Timeout=120 "$package" ;;
+    esac
 ' sh "$file" "$hash"
 exec "$app"
 "#;
