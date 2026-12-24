@@ -1,6 +1,6 @@
 [project]
 name = "tmux-image-paste"
-version = "0.4.0"
+version = "0.4.1"
 description = "Paste local clipboard images into remote tmux coding agents"
 requires-python = ">=3.10,<3.15"
 license = "MIT"

@@ -22,7 +22,7 @@ def run(*args, **kwargs):
 
 def main():
     if platform.system() == "Darwin":
-        # The source still has macOS code, but no macOS build is made or tested (v0.4.0).
+        # The source still has macOS code, but no macOS build is made or tested (v0.4.1).
         sys.exit("macOS용 build는 지원하지 않습니다")
     DIST.mkdir(exist_ok=True)
     SOURCES.mkdir(exist_ok=True)

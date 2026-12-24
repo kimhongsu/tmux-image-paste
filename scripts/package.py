@@ -287,7 +287,7 @@ def main():
     parser.add_argument("--skip-build", action="store_true")
     system = platform.system()
     if system not in PACKAGERS:
-        # The source still has macOS code, but no macOS package is made or tested (v0.4.0).
+        # The source still has macOS code, but no macOS package is made or tested (v0.4.1).
         sys.exit(f"{system}용 설치 파일은 만들지 않습니다. Windows와 Linux만 지원합니다")
     if system == "Linux":
         # Arch Linux gets a pacman package, other systems the .deb.

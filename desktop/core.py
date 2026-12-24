@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "0.4.0"
+VERSION = "0.4.1"
 LABEL = "com.panghuli.tmux-image-paste.desktop"
 
 
