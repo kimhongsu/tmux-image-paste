@@ -147,6 +147,9 @@ mod tests {
         if cfg!(all(windows, target_arch = "x86_64")) {
             assert_eq!(platform(), "windows-x86_64");
         }
+        if cfg!(all(windows, target_arch = "aarch64")) {
+            assert_eq!(platform(), "windows-aarch64");
+        }
         if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
             let arch = option_env!("TMUX_IMAGE_PASTE_PACKAGE") == Some("arch");
             assert_eq!(

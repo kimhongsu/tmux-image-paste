@@ -17,7 +17,7 @@
 
 | PC | 이미지 붙여넣기 |
 | --- | --- |
-| Windows 10/11 x64 | `Ctrl+V` 또는 `Ctrl+Shift+V` |
+| Windows 10/11 x64, ARM64 | `Ctrl+V` 또는 `Ctrl+Shift+V` |
 | Ubuntu 22.04+ x64 | X11: `Ctrl+Shift+V`, Wayland: tmux prefix 키 다음 `v` |
 | Arch Linux x64 | Ubuntu와 같음 |
 

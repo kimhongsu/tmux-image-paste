@@ -18,7 +18,7 @@ PC에서 복사한 이미지를 SSH로 접속한 서버의 tmux에 바로 붙여
 
 | 대상 | 필요한 것 |
 | --- | --- |
-| PC | Windows 10/11(x64), Ubuntu 22.04 이상(x64), Arch Linux(x64) 중 하나와 OpenSSH client |
+| PC | Windows 10/11(x64 또는 ARM64), Ubuntu 22.04 이상(x64), Arch Linux(x64) 중 하나와 OpenSSH client |
 | 서버 | Linux(x86-64 또는 ARM64), tmux, Bash |
 | 로그인 | 비밀번호가 아닌 SSH key |
 
@@ -30,7 +30,7 @@ PC에서 복사한 이미지를 SSH로 접속한 서버의 tmux에 바로 붙여
 
 ### Windows
 
-`windows-amd64-setup.exe`로 끝나는 파일을 실행합니다. 경고가 나오면 **추가 정보 → 실행**을 누르세요.
+일반 PC(Intel, AMD)는 `windows-amd64-setup.exe`, ARM PC(Snapdragon 등)는 `windows-arm64-setup.exe`로 끝나는 파일을 실행합니다. 어느 쪽인지 모르면 **설정 → 시스템 → 정보**의 **시스템 종류**를 보세요(`x64 기반 프로세서` 또는 `ARM 기반 프로세서`). 경고가 나오면 **추가 정보 → 실행**을 누르세요.
 
 ### Ubuntu, Debian
 
