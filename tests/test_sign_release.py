@@ -173,6 +173,24 @@ class SignReleaseTests(unittest.TestCase):
         self.assertNotEqual(duplicate[0], 0)
         self.assertFalse(self.out.exists())
 
+    def test_every_released_platform_name_is_accepted(self):
+        # The names app/src/update.rs builds, including the Arch package's.
+        run("keygen", "--out", self.key, answers=["", ""])
+        names = ["windows-x86_64", "windows-aarch64", "linux-x86_64", "linux-arch-x86_64"]
+        files = []
+        for name in names:
+            path = self.dir / f"{name}.bin"
+            path.write_bytes(name.encode())
+            files.append(f"{name}={path}")
+        extra = [part for file in files[1:] for part in ("--file", file)]
+        code, text = self.sign(*extra, file=files[0])
+        self.assertEqual(code, 0, text)
+        latest = json.loads((self.out / "latest.json").read_bytes())
+        self.assertEqual(sorted(latest["files"]), sorted(names))
+        for bad in ["linux-", "-x86_64", "linux--x86_64", "linux-a-b-x86_64", "Linux-x86_64"]:
+            with self.subTest(bad=bad):
+                self.assertNotEqual(self.sign(file=f"{bad}={self.installer}")[0], 0)
+
     def test_output_matches_what_the_rust_updater_verifies(self):
         # Ed25519 is deterministic. The Rust tests verify these same files.
         private = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))

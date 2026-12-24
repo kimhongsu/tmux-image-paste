@@ -44,7 +44,8 @@ def https_url(value):
 
 def release_file(value):
     platform, separator, name = value.partition("=")
-    if not separator or not re.fullmatch(r"[a-z0-9]+-[a-z0-9_]+", platform):
+    # OS, optional package format, CPU: windows-x86_64, linux-arch-x86_64.
+    if not separator or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)?-[a-z0-9_]+", platform):
         raise argparse.ArgumentTypeError("windows-x86_64=<파일 경로> 형식이어야 합니다")
     path = Path(name)
     if not path.is_file():
