@@ -47,6 +47,14 @@ PC에서 복사한 이미지를 SSH로 접속한 서버의 tmux에 바로 붙여
 sudo apt install ./tmux-image-paste-*-linux-amd64.deb
 ```
 
+### Arch Linux
+
+```bash
+sudo pacman -U ./tmux-image-paste-*-arch-linux-amd64.pkg.tar.zst
+```
+
+자동 업데이트는 Arch용 파일을 받아 `pacman -U`로 설치합니다.
+
 GNOME에는 tray가 기본으로 없습니다. AppIndicator 확장을 켜면 아이콘이 나타납니다. tray가 없으면 창을 닫을 때 최소화되고, `Ctrl+Q`로 종료합니다.
 
 ### 업데이트
@@ -130,7 +138,7 @@ tray 아이콘이 보이지 않으면 작업 표시줄의 `^`를 눌러 보세�
     | Windows | `Ctrl+V` 또는 `Ctrl+Shift+V` |
     | macOS | `⌘V` |
     | Linux(X11) | `Ctrl+Shift+V` |
-    | Linux(Wayland) | `F12` |
+    | Linux(Wayland) | `F12` 또는 tmux prefix 키 다음 `v` |
 
 3. 입력창에 경로가 나타나면 질문을 쓰고 `Enter`를 누릅니다.
 
@@ -138,6 +146,13 @@ tray 아이콘이 보이지 않으면 작업 표시줄의 `^`를 눌러 보세�
 - 텍스트를 복사했을 때는 `Ctrl+V`가 평소처럼 텍스트를 붙여넣습니다.
 - 이미지는 한 장에 50 MiB까지 보낼 수 있습니다.
 - 받은 이미지는 서버의 `$XDG_RUNTIME_DIR/claude-images` 또는 `/tmp/claude-images-<uid>`에 저장됩니다. 앱이 자동으로 지우지 않습니다.
+
+**Linux Wayland에서는 `Ctrl+V`, `Ctrl+Shift+V`가 이미지를 붙여넣지 않습니다.** Wayland는 보안 때문에 앱이 다른 창(터미널)의 키 입력을 감지할 수 없습니다. 그래서 키 감지를 서버의 tmux가 맡고, PC 앱은 이미지만 보냅니다. KDE Plasma, GNOME의 Wayland 세션이 여기에 해당합니다. `echo $XDG_SESSION_TYPE`이 `wayland`이면 Wayland입니다.
+
+- `F12` 또는 tmux prefix 키 다음 `v`를 누르세요. prefix 키는 기본이 `Ctrl+b`이고, tmux 설정에 따라 다릅니다(`tmux show -g prefix`).
+- `Ctrl+Shift+V`를 누르면 터미널이 텍스트 붙여넣기를 시도합니다. 클립보드에 이미지만 있으면 아무 일도 일어나지 않습니다.
+- 앱의 로그에도 `Wayland: tmux prefix 키 다음 v를 누르거나 F12를 눌러 이미지를 붙여넣으세요.`가 나타납니다.
+- 같은 서버 계정에 다른 PC도 연결되어 있으면, Wayland PC는 키를 누른 시각을 알릴 수 없어 tmux client가 접속한 IP로 PC를 고릅니다. PC 앱과 터미널이 같은 주소(예: Tailscale IP)로 서버에 접속해야 합니다.
 
 **알아 둘 점**
 
@@ -184,6 +199,7 @@ tray 아이콘이 보이지 않으면 작업 표시줄의 `^`를 눌러 보세�
 | `어느 PC에서 눌렀는지 확인할 수 없어…` | 모든 PC의 앱이 v0.3.0 이상이고 연결됨인지 확인한 뒤 다시 누르세요 |
 | macOS에서 `⌘V`가 안 됨 | 손쉬운 사용 권한을 확인하세요. [설치](#macos)의 4번에 방법이 있습니다 |
 | 아무 반응이 없음 | tmux 안에서 눌렀는지 확인하세요. tmux 밖에서는 동작하지 않습니다 |
+| Linux에서 서버는 녹색인데 `Ctrl+V`, `Ctrl+Shift+V`로 아무것도 붙지 않음 | Wayland 세션입니다. `F12` 또는 tmux prefix 키 다음 `v`를 누르세요. [이미지 붙여넣기](#이미지-붙여넣기)에 이유가 있습니다 |
 
 ### 연결할 때
 
@@ -213,7 +229,7 @@ tray 아이콘이 보이지 않으면 작업 표시줄의 `^`를 눌러 보세�
 2. 앱을 제거합니다.
     - Windows: **설정 → 앱 → 설치된 앱**에서 **tmux Image Paste**를 제거합니다.
     - macOS: 앱 설정에서 **컴퓨터를 켤 때 시작**을 끄고 앱을 종료한 뒤 휴지통으로 옮깁니다.
-    - Linux: 앱 설정에서 **컴퓨터를 켤 때 시작**을 끄고 앱을 종료한 뒤 `sudo apt remove tmux-image-paste`를 실행합니다.
+    - Linux: 앱 설정에서 **컴퓨터를 켤 때 시작**을 끄고 앱을 종료한 뒤 `sudo apt remove tmux-image-paste`(Arch Linux는 `sudo pacman -R tmux-image-paste`)를 실행합니다.
 3. 설정과 로그까지 지우려면 Windows는 `%LOCALAPPDATA%\tmux-image-paste`, macOS와 Linux는 `~/.local/share/tmux-image-paste` 폴더를 삭제합니다.
 
 앱을 먼저 제거했다면 서버의 tmux 설정 파일에서 `source-file ~/.local/share/tmux-image-paste/tmux.conf` 줄을 지우고 `~/.local/share/tmux-image-paste` 폴더를 삭제하세요.
